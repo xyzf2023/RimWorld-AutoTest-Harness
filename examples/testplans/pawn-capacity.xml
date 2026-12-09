@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 场景前提：当前地图只有一名 Colonist，是意识与移动能力均为 1 的健康成人。 -->
+<TestPlan version="1" observeFramePerformance="false">
+  <TestCase id="Harness.Xml.N12.HealthyColonist">
+    <Arrange>
+      <EnsureGameReady />
+      <Pause value="true" />
+      <FindPawn pawnKindDefName="Colonist" result="target" />
+      <SnapshotPawnHealth pawn="$target" result="health" />
+    </Arrange>
+    <Act>
+      <ReadPawnCapacity pawn="$health.pawnId" mapId="$health.mapId" capacityDef="Consciousness" result="first" />
+      <ReadPawnCapacity pawn="$health.pawnId" mapId="$health.mapId" capacityDef="Moving" result="moving" />
+      <ReadPawnCapacity pawn="$health.pawnId" mapId="$health.mapId" capacityDef="Consciousness" result="second" />
+    </Act>
+    <Assert>
+      <AssertSnapshotDomain before="$first" after="$second" />
+      <AssertEquals actual="$health.gameId" expected="$first.gameId" />
+      <AssertEquals actual="$health.gameId" expected="$moving.gameId" />
+      <AssertEquals actual="$health.gameTick" expected="$first.gameTick" />
+      <AssertEquals actual="$health.gameTick" expected="$moving.gameTick" />
+      <AssertFalse value="$first.dead" />
+      <AssertNumberInRange actual="$first.level" min="1" max="1" />
+      <AssertNumberInRange actual="$moving.level" min="1" max="1" />
+    </Assert>
+  </TestCase>
+</TestPlan>

@@ -1,0 +1,8 @@
+<Project>
+  <!-- Copy to Directory.Build.props and point RimWorldDir at your RimWorld 1.7 installation. -->
+  <PropertyGroup>
+    <RimWorldDir>D:\steam\steamapps\common\RimWorld</RimWorldDir>
+    <!-- If Harmony is outside Mods\Harmony and this Steam library's Workshop, set its DLL explicitly. -->
+    <!-- <HarmonyAssemblyPath>D:\Mods\Harmony\1.7\Assemblies\0Harmony.dll</HarmonyAssemblyPath> -->
+  </PropertyGroup>
+</Project>

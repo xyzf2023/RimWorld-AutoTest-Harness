@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <WorldObjectDef>
+    <defName>RimWorldAutoTestHarness_PocketMap</defName>
+    <label>harness pocket map</label>
+    <worldObjectClass>PocketMapParent</worldObjectClass>
+  </WorldObjectDef>
+
+  <MapGeneratorDef>
+    <defName>RimWorldAutoTestHarness_PocketMapGen</defName>
+    <label>harness pocket map generator</label>
+    <genSteps>
+      <li>ElevationFertility</li>
+      <li>MutatorPostElevationFertility</li>
+      <li>Terrain</li>
+      <li>MutatorPostTerrain</li>
+      <li>RockChunks</li>
+      <li>MutatorCriticalStructures</li>
+      <li>MutatorNonCriticalStructures</li>
+      <li>FindPlayerStartSpot</li>
+      <li>Plants</li>
+      <li>MutatorFinal</li>
+      <li>RocksFromGrid_NoMinerals</li>
+    </genSteps>
+    <pocketMapProperties>
+      <biome>TemperateForest</biome>
+    </pocketMapProperties>
+  </MapGeneratorDef>
+</Defs>

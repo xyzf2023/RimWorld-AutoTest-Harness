@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\..\Version.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>RimWorldAutoTestHarness.OfflineStartupHook</AssemblyName>
+    <Nullable>enable</Nullable>
+    <OutputPath Condition="'$(UseArtifactsOutput)' != 'true'">..\..\bin\offlinehook\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+  </PropertyGroup>
+</Project>

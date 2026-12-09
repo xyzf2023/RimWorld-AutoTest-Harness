@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TestPlan version="1" observeFramePerformance="false">
+  <TestCase id="Harness.Xml.E06.BatteryEnergy">
+    <Arrange>
+      <!-- 将示例 ID 换成测试地图上的电池稳定 ID；已有电池绑定时也可填 $battery.thingId。 -->
+      <ReadProbe root="comp" thing="Thing_Battery123" type="RimWorld.CompPowerBattery"
+                 path="StoredEnergy" policy="Core" result="energy" />
+    </Arrange>
+    <Assert>
+      <!-- 按采样时的储能量（瓦日）设定上下限，本例接受 0 和 600 两个端点。 -->
+      <AssertNumberInRange actual="$energy.value" min="0" max="600" />
+    </Assert>
+  </TestCase>
+</TestPlan>

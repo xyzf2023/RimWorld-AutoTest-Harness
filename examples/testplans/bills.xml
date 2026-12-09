@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 前置：暂停的专用地图，已入图工作台有两张同配方的有限次数账单。
+     mapId、giverId 换为该存档的场景 ID。使用独立测试存档名。 -->
+<TestPlan version="1" observeFramePerformance="false">
+  <TestCase id="Harness.Xml.N13.BillsAfterReload">
+    <Arrange>
+      <ReadBills mapId="Map_17" giverId="Thing_TableMachining201" limit="128" result="before" />
+      <AssertEquals actual="$before.totalCount" expected="2" />
+      <SelectBill actual="$before" index="0" result="first" />
+      <SelectBill actual="$before" index="1" result="second" />
+      <AssertEquals actual="$first.recipe" expected="$second.recipe" />
+      <AssertEquals actual="$first.repeatMode" expected="RepeatCount" />
+      <AssertEquals actual="$second.repeatMode" expected="RepeatCount" />
+    </Arrange>
+    <Act>
+      <SaveScenario name="HarnessAutoTest_N13_Bills" captureReceipt="true" result="saved" />
+      <LoadScenario name="HarnessAutoTest_N13_Bills" expectedReceipt="$saved.receipt" result="loaded" />
+      <ReadBills mapId="$before.mapId" giverId="$before.giverId" limit="128" result="after" />
+    </Act>
+    <Assert>
+      <AssertSnapshotDomain before="$before" after="$after" mode="verifiedReload" load="$loaded" />
+      <AssertEquals actual="$after.totalCount" expected="$before.totalCount" />
+      <SelectBill actual="$after" index="0" result="restoredFirst" />
+      <SelectBill actual="$after" index="1" result="restoredSecond" />
+      <AssertEquals actual="$restoredFirst.billId" expected="$first.billId" />
+      <AssertEquals actual="$restoredSecond.billId" expected="$second.billId" />
+      <AssertEquals actual="$restoredFirst.recipe" expected="$first.recipe" />
+      <AssertEquals actual="$restoredSecond.recipe" expected="$second.recipe" />
+      <AssertEquals actual="$restoredFirst.repeatCount" expected="$first.repeatCount" />
+      <AssertEquals actual="$restoredSecond.repeatCount" expected="$second.repeatCount" />
+      <AssertEquals actual="$restoredFirst.suspended" expected="$first.suspended" />
+      <AssertEquals actual="$restoredSecond.suspended" expected="$second.suspended" />
+    </Assert>
+  </TestCase>
+</TestPlan>

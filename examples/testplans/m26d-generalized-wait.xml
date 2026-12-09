@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  M2.6-D generalized Wait example. M2.7-A makes WaitUntil result dataflow
+  explicit while preserving the existing predicate/runtime semantics.
+  tickWatchdogSeconds should only be enabled when the game is deliberately
+  running and tick progress is part of the expectation.
+-->
+<TestPlan version="1">
+  <TestCase id="Harness.Xml.M26D.GeneralizedWait">
+    <Arrange>
+      <EnsureGameReady />
+      <FindPawn first="true" result="pawn" />
+    </Arrange>
+    <Act>
+      <WaitUntil timeoutSeconds="10" pollMilliseconds="250" result="gizmoWait">
+        <GizmoState pawn="$pawn" label="Draft" exists="true" enabled="true" />
+      </WaitUntil>
+      <WaitUntil timeoutSeconds="10" pollMilliseconds="250" result="probeWait">
+        <ProbeEquals root="pawn" pawn="$pawn" path="Dead" policy="Core" expected="false" />
+      </WaitUntil>
+    </Act>
+    <Assert>
+      <AssertTrue value="$gizmoWait.satisfied" />
+      <AssertTrue value="$probeWait.satisfied" />
+      <AssertEquals actual="$probeWait.predicate" expected="ProbeEquals" />
+      <AssertNoErrorLog />
+    </Assert>
+    <Cleanup />
+  </TestCase>
+</TestPlan>

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TestPlan version="1">
+  <TestCase id="Harness.Xml.BasicPawnMove">
+    <Arrange>
+      <EnsureGameReady />
+      <Pause value="true" />
+      <FindPawn result="pawn" first="true" />
+      <SnapshotPawn pawn="$pawn" result="before" />
+      <FindWalkableCell nearPawn="$pawn" minDistance="5" maxDistance="10" result="target" />
+      <Draft pawn="$pawn" value="true" />
+    </Arrange>
+
+    <Act>
+      <MovePawn pawn="$pawn" x="$target.x" z="$target.z" result="move" />
+      <WaitUntil timeoutSeconds="15">
+        <PawnDrafted pawn="$pawn" value="true" />
+      </WaitUntil>
+    </Act>
+
+    <Assert>
+      <AssertTrue value="$move.reached" />
+      <AssertEquals actual="$move.verified" expected="true" />
+      <WaitUntil timeoutSeconds="15">
+        <PawnAt pawn="$pawn" x="$target.x" z="$target.z" />
+      </WaitUntil>
+      <AssertPawnPosition pawn="$pawn" x="$target.x" z="$target.z" />
+      <AssertNoErrorLog />
+    </Assert>
+
+    <Cleanup>
+      <Draft pawn="$pawn" value="false" />
+    </Cleanup>
+  </TestCase>
+</TestPlan>

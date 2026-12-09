@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 有渲染会话，已打开单段世界目标器。按预设将两处断言及输入中的层号、地块号改为可选空地块。 -->
+<TestPlan version="1" observeFramePerformance="false">
+  <TestCase id="Harness.Xml.E09.EmptyWorldTile">
+    <Arrange>
+      <SnapshotTargeterState result="active" />
+      <AssertEquals actual="$active.owner" expected="world" />
+    </Arrange>
+    <Act>
+      <ClickWorldTarget sessionId="$active.sessionId" tileId="12" layerId="0" result="hit" />
+    </Act>
+    <Assert>
+      <AssertTrue value="$hit.accepted" />
+      <AssertEquals actual="$hit.tileId" expected="12" />
+      <AssertEquals actual="$hit.layerId" expected="0" />
+      <AssertEquals actual="$hit.afterOwner" expected="none" />
+    </Assert>
+  </TestCase>
+</TestPlan>

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\..\Version.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>RimWorldAutoTestHarness.Panel</AssemblyName>
+    <RootNamespace>RimWorldAutoTestHarness.Panel</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <OutputPath Condition="'$(UseArtifactsOutput)' != 'true'">..\..\bin\panel\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <EnableDefaultContentItems>false</EnableDefaultContentItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Harness.Automation\Harness.Automation.csproj" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <EmbeddedResource Include="Web\*" LogicalName="PanelWeb/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

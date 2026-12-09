@@ -1,0 +1,81 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v10.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v10.0": {
+      "RimWorldAutoTestHarness.Mcp/0.1.0": {
+        "dependencies": {
+          "RimWorldAutoTestHarness.Automation": "0.1.0",
+          "RimWorldAutoTestHarness.Automation.Reference": "0.1.0.0",
+          "RimWorldAutoTestHarness.PlanTools.Reference": "0.1.0.0"
+        },
+        "runtime": {
+          "RimWorldAutoTestHarness.Mcp.dll": {}
+        }
+      },
+      "RimWorldAutoTestHarness.Automation/0.1.0": {
+        "dependencies": {
+          "RimWorldAutoTestHarness.PlanTools": "0.1.0"
+        },
+        "runtime": {
+          "RimWorldAutoTestHarness.Automation.dll": {
+            "fileVersion": "0.0.0.0"
+          }
+        }
+      },
+      "RimWorldAutoTestHarness.PlanTools/0.1.0": {
+        "runtime": {
+          "RimWorldAutoTestHarness.PlanTools.dll": {
+            "fileVersion": "0.0.0.0"
+          }
+        }
+      },
+      "RimWorldAutoTestHarness.Automation.Reference/0.1.0.0": {
+        "runtime": {
+          "RimWorldAutoTestHarness.Automation.dll": {
+            "assemblyVersion": "0.1.0.0",
+            "fileVersion": "0.1.0.0"
+          }
+        }
+      },
+      "RimWorldAutoTestHarness.PlanTools.Reference/0.1.0.0": {
+        "runtime": {
+          "RimWorldAutoTestHarness.PlanTools.dll": {
+            "assemblyVersion": "0.1.0.0",
+            "fileVersion": "0.1.0.0"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "RimWorldAutoTestHarness.Mcp/0.1.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "RimWorldAutoTestHarness.Automation/0.1.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "RimWorldAutoTestHarness.PlanTools/0.1.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "RimWorldAutoTestHarness.Automation.Reference/0.1.0.0": {
+      "type": "reference",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "RimWorldAutoTestHarness.PlanTools.Reference/0.1.0.0": {
+      "type": "reference",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}

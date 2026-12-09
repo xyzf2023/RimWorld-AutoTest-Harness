@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  用例输入为已暂停的战斗测试地图。图内 Colonist、Alpaca、Hare 各一名。
+  殖民者已瞄准健康羊驼；接下来 30 tick 内应恰好有一发子弹命中，留下伤口，羊驼仍在图中。
+  野兔在射线外。使用准备好的测试场景控制射击时机和随机条件。
+-->
+<TestPlan version="1" observeFramePerformance="false">
+  <TestCase id="Harness.Xml.N03.TargetDamage">
+    <Arrange>
+      <EnsureGameReady />
+      <Pause value="true" />
+      <FindPawn pawnKindDefName="Colonist" result="shooter" />
+      <FindPawn pawnKindDefName="Alpaca" result="victim" />
+      <FindPawn pawnKindDefName="Hare" result="bystander" />
+      <SnapshotPawnHealth pawn="$victim.pawnId" result="before" />
+      <BeginTargetDamage mapId="$before.mapId" targetIds="$victim.pawnId,$bystander.pawnId" result="watch" />
+    </Arrange>
+    <Act>
+      <StepTicks ticks="30" />
+      <ReadTargetDamage cursor="$watch.cursor" result="interval" />
+      <SnapshotPawnHealth pawn="$victim.pawnId" mapId="$before.mapId" result="after" />
+    </Act>
+    <Assert>
+      <AssertEquals actual="$interval.baseline.gameId" expected="$before.gameId" />
+      <AssertTargetDamage interval="$interval" targetId="$victim.pawnId" instigatorId="$shooter.pawnId"
+                          damageDef="Bullet" outcome="applied" result="hit" />
+      <AssertTargetDamage interval="$interval" targetId="$bystander.pawnId" outcome="noCall" />
+      <AssertSnapshotDomain before="$before" after="$after" />
+      <DiffPawnHealth before="$before" after="$after" result="healthChange" />
+      <AssertPawnHealth evidence="$healthChange" scope="added" defNames="Gunshot" minCount="1" />
+    </Assert>
+    <Cleanup>
+      <EndTargetDamage cursor="$watch.cursor" result="closed" />
+    </Cleanup>
+  </TestCase>
+</TestPlan>

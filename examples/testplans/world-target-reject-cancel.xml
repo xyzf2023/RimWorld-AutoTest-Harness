@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 有渲染会话，已打开世界目标器。填写可命中、会由原版选择条件或动作明确拒绝的空地块。 -->
+<TestPlan version="1" observeFramePerformance="false">
+  <TestCase id="Harness.Xml.E09.RejectThenCancel">
+    <Arrange>
+      <SnapshotTargeterState result="active" />
+      <AssertEquals actual="$active.owner" expected="world" />
+    </Arrange>
+    <Act>
+      <ClickWorldTarget sessionId="$active.sessionId" tileId="12" layerId="0"
+                        expectedAccepted="false" result="hit" />
+      <AssertFalse value="$hit.accepted" />
+      <AssertEquals actual="$hit.afterOwner" expected="world" />
+      <AssertEquals actual="$hit.afterSessionId" expected="$active.sessionId" />
+      <CancelCurrentTargeter expectedOwner="world" sessionId="$active.sessionId" result="cancel" />
+    </Act>
+    <Assert>
+      <AssertTrue value="$cancel.changed" />
+      <SnapshotTargeterState result="after" />
+      <AssertFalse value="$after.anyTargeting" />
+    </Assert>
+  </TestCase>
+</TestPlan>

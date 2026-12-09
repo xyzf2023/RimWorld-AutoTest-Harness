@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <RepoRoot Condition="'$(RepoRoot)' == ''">$(MSBuildThisFileDirectory)..\..\</RepoRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(RepoRoot)/src/Harness.Core/Runtime/RuntimeAgent/RuntimeAgentServer.cs" Link="RuntimeAgentServer.cs" />
+    <Compile Include="$(RepoRoot)/src/Harness.Core/Runtime/RuntimeAgent/AgentProtocol.cs" Link="AgentProtocol.cs" />
+    <Compile Include="$(RepoRoot)/src/Harness.Controller/RuntimeAgent/NamedPipeRuntimeTransport.cs" Link="NamedPipeRuntimeTransport.cs" />
+    <Compile Include="$(RepoRoot)/src/Harness.Controller/RuntimeAgent/IHarnessRuntimeTransport.cs" Link="IHarnessRuntimeTransport.cs" />
+  </ItemGroup>
+</Project>

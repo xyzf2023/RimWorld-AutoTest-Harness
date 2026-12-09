@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\..\Version.props" />
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>RimWorldAutoTestHarness.Controller</AssemblyName>
+    <RootNamespace>RimWorldAutoTestHarness.Controller</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <OutputPath Condition="'$(UseArtifactsOutput)' != 'true'">..\..\bin\controller\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <BaseIntermediateOutputPath Condition="'$(UseArtifactsOutput)' != 'true'">obj</BaseIntermediateOutputPath>
+    <WarningLevel>4</WarningLevel>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\examples\testplans\*.xml"
+                      Exclude="..\..\examples\testplans\intentional-fail.xml;..\..\examples\testplans\read-probe-invalid-*.xml"
+                      LogicalName="HarnessExamples/examples/testplans/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

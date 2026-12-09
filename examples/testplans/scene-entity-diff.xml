@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TestPlan version="1" observeFramePerformance="false">
+  <TestCase id="Harness.Xml.E03.SceneEntityDiff">
+    <Arrange>
+      <EnsureGameReady />
+      <Pause value="true" />
+      <SnapshotScene scope="map" category="pawn" maxEntries="4096" result="initial" />
+      <PreparePawn mapId="$initial.mapId" pawnKindDefName="Hare" factionless="true" result="old" />
+      <SpawnPreparedPawn mapId="$initial.mapId" pawn="$old" result="oldSpawn" />
+      <SnapshotScene scope="map" category="pawn" mapId="$initial.mapId" maxEntries="4096" result="before" />
+    </Arrange>
+    <Act>
+      <PreparePawn mapId="$before.mapId" pawnKindDefName="Hare" factionless="true" result="fresh" />
+      <SpawnPreparedPawn mapId="$before.mapId" pawn="$fresh" result="freshSpawn" />
+      <SnapshotScene scope="map" category="pawn" mapId="$before.mapId" maxEntries="4096" result="both" />
+      <RemovePawnFixture mapId="$before.mapId" pawn="$old" />
+      <SnapshotScene scope="map" category="pawn" mapId="$before.mapId" maxEntries="4096" result="after" />
+      <DiffScene before="$before" after="$both" defName="Hare" requireSingleAdded="true" result="arrival" />
+      <DiffScene before="$before" after="$after" defName="Hare" requireSingleAdded="true" result="swap" />
+      <SnapshotScene scope="map" mapId="$before.mapId" entityId="$swap.singleAdded.entityId" result="found" />
+      <SnapshotScene scope="map" mapId="$before.mapId" entityId="$oldSpawn.pawnId" result="departed" />
+    </Act>
+    <Assert>
+      <AssertEquals actual="$arrival.removedCount" expected="0" />
+      <AssertEquals actual="$arrival.retainedCount" expected="$before.countsByDef.Hare" />
+      <AssertEquals actual="$arrival.singleAdded.entityId" expected="$freshSpawn.pawnId" />
+      <AssertEquals actual="$before.totalCount" expected="$after.totalCount" />
+      <AssertEquals actual="$swap.addedCount" expected="1" />
+      <AssertEquals actual="$swap.removedCount" expected="1" />
+      <AssertEquals actual="$found.firstEntity.entityId" expected="$freshSpawn.pawnId" />
+      <AssertEquals actual="$departed.totalCount" expected="0" />
+    </Assert>
+    <Cleanup>
+      <RemovePawnFixture mapId="$before.mapId" pawn="$fresh" />
+    </Cleanup>
+  </TestCase>
+</TestPlan>

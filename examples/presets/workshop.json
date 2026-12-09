@@ -1,0 +1,28 @@
+{
+  "world": {
+    "seedString": "HarnessWorkshop",
+    "planetCoverage": 0.05
+  },
+  "map": {
+    "uniformTerrain": true,
+    "mapSize": 60,
+    "terrainDefName": "MetalTile"
+  },
+  "pawns": [
+    {
+      "id": "builder",
+      "label": "Builder",
+      "enableSkillOverrides": true,
+      "skills": [
+        { "skillDefName": "Construction", "level": 12, "passion": "Minor" }
+      ]
+    }
+  ],
+  "supplies": {
+    "items": [{ "thingDefName": "Steel", "count": 125 }]
+  },
+  "research": {
+    "mode": "Selected",
+    "projectDefNames": ["MicroelectronicsBasics"]
+  }
+}

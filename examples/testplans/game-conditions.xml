@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 输入为已暂停的双地图场景。地表 Map_17 直接登记一项限时 SolarFlare，
+     父管理器登记另一项永久 SolarFlare。地下 Map_18 无本地登记，父级实例不适用于该图。 -->
+<TestPlan version="1" observeFramePerformance="false">
+  <TestCase id="Harness.Xml.N09.GameConditions">
+    <Act>
+      <ReadGameConditions mapId="Map_17" defName="SolarFlare" limit="2" result="surface" />
+      <ReadGameConditions mapId="Map_18" defName="SolarFlare" result="underground" />
+    </Act>
+    <Assert>
+      <AssertEquals actual="$underground.gameId" expected="$surface.gameId" />
+      <AssertEquals actual="$underground.worldId" expected="$surface.worldId" />
+      <AssertEquals actual="$underground.gameTick" expected="$surface.gameTick" />
+      <AssertGameCondition sample="$surface" source="map" appliesToMap="true"
+                           permanent="false" expectedCount="1" result="local" />
+      <AssertEquals actual="$local.entry.sourceMapId" expected="$surface.mapId" />
+      <AssertGameCondition sample="$surface" source="world" appliesToMap="true"
+                           permanent="true" expectedCount="1" result="parent" />
+      <AssertEquals actual="$parent.entry.remainingTicks" expected="null" />
+      <AssertGameCondition sample="$underground" source="map" expectedCount="0" />
+      <AssertGameCondition sample="$underground" source="world" appliesToMap="false"
+                           expectedCount="1" result="inherited" />
+      <AssertEquals actual="$inherited.entry.conditionId" expected="$parent.entry.conditionId" />
+    </Assert>
+  </TestCase>
+</TestPlan>

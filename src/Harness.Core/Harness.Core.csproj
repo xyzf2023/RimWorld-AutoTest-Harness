@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\..\Version.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <AssemblyName>RimWorldAutoTestHarness</AssemblyName>
+    <RootNamespace>RimWorldAutoTestHarness</RootNamespace>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <AssemblyTitle>RimWorld AutoTest Harness</AssemblyTitle>
+    <Product>RimWorld AutoTest Harness</Product>
+    <Description>Local automated test harness for RimWorld mods</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <OutputPath Condition="'$(UseArtifactsOutput)' != 'true'">..\..\mod\RimWorldAutoTestHarness\1.7\Assemblies\</OutputPath>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <BaseIntermediateOutputPath Condition="'$(UseArtifactsOutput)' != 'true'">obj</BaseIntermediateOutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+    <WarningLevel>4</WarningLevel>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <RimWorldDir Condition=" '$(RimWorldDir)' == '' ">$(RIMWORLD_DIR)</RimWorldDir>
+    <HarmonyAssemblyPath Condition="'$(HarmonyAssemblyPath)' == ''">$(RIMWORLD_HARMONY_DLL)</HarmonyAssemblyPath>
+    <HarmonyAssemblyPath Condition="'$(HarmonyAssemblyPath)' == '' and Exists('$(RimWorldDir)\Mods\Harmony\1.7\Assemblies\0Harmony.dll')">$(RimWorldDir)\Mods\Harmony\1.7\Assemblies\0Harmony.dll</HarmonyAssemblyPath>
+    <HarmonyAssemblyPath Condition="'$(HarmonyAssemblyPath)' == ''">$(RimWorldDir)\..\..\workshop\content\294100\2009463077\1.7\Assemblies\0Harmony.dll</HarmonyAssemblyPath>
+  </PropertyGroup>
+
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <DefineConstants>TRACE</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Update="Tools\ProbePolicies\Core.xml" TargetPath="ProbePolicies\Core.xml" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Tools\DeveloperActionPolicies\*.xml" TargetPath="DeveloperActionPolicies\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="Assembly-CSharp">
+      <HintPath>$(RimWorldDir)\Assembly-CSharp.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="UnityStubs">
+      <HintPath>$(RimWorldDir)\UnityStubs.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="Waylith">
+      <HintPath>$(RimWorldDir)\Waylith.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="com.rlabrecque.steamworks.net">
+      <HintPath>$(RimWorldDir)\com.rlabrecque.steamworks.net.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>$(HarmonyAssemblyPath)</HintPath>
+      <Private>False</Private>
+    </Reference>
+  </ItemGroup>
+
+  <Target Name="ValidateRimWorldDir" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition=" '$(RimWorldDir)' == '' " Text="RimWorldDir is not set. Copy Directory.Build.props.example to Directory.Build.props or set RIMWORLD_DIR." />
+    <Error Condition="!Exists('$(RimWorldDir)\Version.txt')" Text="RimWorld 1.7 Version.txt is missing from $(RimWorldDir)." />
+    <PropertyGroup>
+      <InstalledRimWorldVersion>$([System.IO.File]::ReadAllText('$(RimWorldDir)\Version.txt').Trim())</InstalledRimWorldVersion>
+    </PropertyGroup>
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(InstalledRimWorldVersion)', '^1\.7(\.|$)'))" Text="RimWorld 1.7 is required. Found '$(InstalledRimWorldVersion)' at $(RimWorldDir)." />
+    <Error Condition="!Exists('$(RimWorldDir)\Assembly-CSharp.dll') or !Exists('$(RimWorldDir)\UnityStubs.dll')" Text="The RimWorld 1.7 assemblies Assembly-CSharp.dll and UnityStubs.dll are required in $(RimWorldDir)." />
+    <Error Condition="!Exists('$(RimWorldDir)\Waylith.dll')" Text="The RimWorld 1.7 engine assembly Waylith.dll is required in $(RimWorldDir)." />
+    <Error Condition="!Exists('$(RimWorldDir)\com.rlabrecque.steamworks.net.dll')" Text="The RimWorld 1.7 Steamworks assembly is required in $(RimWorldDir)." />
+    <Error Condition="!Exists('$(HarmonyAssemblyPath)')" Text="Harmony for RimWorld 1.7 was not found at $(HarmonyAssemblyPath). Set HarmonyAssemblyPath or RIMWORLD_HARMONY_DLL to its 1.7/Assemblies/0Harmony.dll." />
+    <Message Importance="high" Text="RimWorld compile references: $(InstalledRimWorldVersion) ($(RimWorldDir))" />
+  </Target>
+</Project>

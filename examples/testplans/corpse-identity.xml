@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TestPlan version="1">
+  <TestCase id="Harness.Xml.CorpseIdentity">
+    <Arrange>
+      <EnsureGameReady />
+      <Pause value="true" />
+      <FindPawn first="true" result="pawn" />
+      <ReadCorpses mapId="$pawn.mapId" result="before" />
+    </Arrange>
+    <Act>
+      <ReadCorpses mapId="$pawn.mapId" result="after" />
+    </Act>
+    <Assert>
+      <AssertCorpseDelta before="$before" after="$after" addedCount="0" />
+    </Assert>
+  </TestCase>
+</TestPlan>

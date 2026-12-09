@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  M2.6-B invalid ReadProbe example: indexer path.
+
+  This file is EXPECTED to be REJECTED by the static TestPlan validator with a
+  ValidationError, because the path "Items[0]" uses an indexer. Indexers are
+  never allowed (no indexer / collection-element access on the target).
+
+  Intended for validator tests only; do not run against a real Runtime.
+-->
+<TestPlan version="1">
+  <TestCase id="Harness.Xml.ReadProbe.InvalidIndexer">
+    <Arrange>
+      <EnsureGameReady />
+      <FindPawn result="pawn" first="true" />
+      <ReadProbe root="pawn" pawn="$pawn" path="Items[0]" policy="Core" result="x" />
+    </Arrange>
+  </TestCase>
+</TestPlan>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  输入为已暂停的原版工作台场景。第一名殖民者正在执行 DoBill，
+  已在默认层预订工作台实体。该作业没有预订工作台锚点格本身。
+-->
+<TestPlan version="1" observeFramePerformance="false">
+  <TestCase id="Harness.Xml.N02.Workbench">
+    <Arrange>
+      <EnsureGameReady />
+      <Pause value="true" />
+      <FindPawn first="true" result="worker" />
+      <BeginPawnJobs pawnId="$worker.pawnId" result="watch" />
+      <AssertEquals actual="$watch.baseline.job.jobDef" expected="DoBill" />
+      <AssertEquals actual="$watch.baseline.job.targetA.kind" expected="thing" />
+      <SnapshotScene scope="map" category="building" mapId="$watch.baseline.mapId"
+                     entityId="$watch.baseline.job.targetA.thingId" result="bench" />
+      <AssertEquals actual="$bench.totalCount" expected="1" />
+    </Arrange>
+    <Act>
+      <ReadReservations mapId="$bench.mapId" thingId="$bench.firstEntity.entityId"
+                        layer="@default" result="onBench" />
+      <ReadReservations mapId="$bench.mapId" x="$bench.firstEntity.x" z="$bench.firstEntity.z"
+                        layer="@default" result="onCell" />
+    </Act>
+    <Assert>
+      <AssertReservation actual="$onBench" claimantId="$worker.pawnId"
+                         jobId="$watch.baseline.job.jobId" expectedCount="1" />
+      <AssertReservation actual="$onCell" claimantId="$worker.pawnId"
+                         jobId="$watch.baseline.job.jobId" expectedCount="0" />
+    </Assert>
+    <Cleanup>
+      <EndPawnJobs cursor="$watch.cursor" result="closed" />
+    </Cleanup>
+  </TestCase>
+</TestPlan>

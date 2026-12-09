@@ -1,0 +1,914 @@
+{
+    "schema":  1,
+    "scripts":  [
+                    {
+                        "path":  "build-launcher-scope-smoke.ps1",
+                        "category":  "fast",
+                        "requiresGame":  false,
+                        "reason":  "核心离线回归（当前构建产物/模拟服务）",
+                        "offlineReviewSha256":  "2B897C0F76524CDBCD3F75975D8119E683B73C530CD0FA7C141C92598F5D2F0F"
+                    },
+                    {
+                        "path":  "build-pipeline-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "parameters":  {
+                                           "OutputDirectory":  "{output}"
+                                       }
+                    },
+                    {
+                        "path":  "control-panel-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "offlineReviewSha256":  "FCE6529AC8E916C016225F13D063CFBD594DDE02A168DD280498AA9B01433BB8",
+                        "parameters":  {
+                                           "OutputDirectory":  "{output}"
+                                       }
+                    },
+                    {
+                        "path":  "controller-json-surrogate-smoke.ps1",
+                        "category":  "fast",
+                        "requiresGame":  false,
+                        "reason":  "核心离线回归（当前构建产物/模拟服务）"
+                    },
+                    {
+                        "path":  "corpse-delta-offline.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "counted-resource-plan-offline.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待；需提供 ReaderEvidence",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe",
+                                           "Output":  "{output}"
+                                       }
+                    },
+                    {
+                        "path":  "designations-plan-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待；需提供 Samples",
+                        "parameters":  {
+                                           "Output":  "{output}",
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "developer-action-children-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待"
+                    },
+                    {
+                        "path":  "developer-action-semantic-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待"
+                    },
+                    {
+                        "path":  "direct-pawn-relations-plan-offline.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待；需提供 ReaderEvidence",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe",
+                                           "Output":  "{output}"
+                                       }
+                    },
+                    {
+                        "path":  "faction-relation-plan-offline.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待；需提供 ReaderEvidence",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe",
+                                           "Output":  "{output}"
+                                       }
+                    },
+                    {
+                        "path":  "frame-request-size-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "frame-request-window-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "game-exit-memory-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待"
+                    },
+                    {
+                        "path":  "game-pool-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "offlineReviewSha256":  "F1FE41D41A99366B7CD21F9DFB982322A92D654F9B8180E4A7E451406D16A53E"
+                    },
+                    {
+                        "path":  "gas-density-plan-offline.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待；需提供 ReaderEvidence",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe",
+                                           "Output":  "{output}"
+                                       }
+                    },
+                    {
+                        "path":  "hediff-instances-plan-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待；需提供 CoreDll, Samples",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe",
+                                           "Output":  "{output}"
+                                       }
+                    },
+                    {
+                        "path":  "held-things-plan-fixture.ps1",
+                        "category":  "utility",
+                        "requiresGame":  false,
+                        "reason":  "辅助夹具、包装器或指定历史证据入口；不独立纳入套件"
+                    },
+                    {
+                        "path":  "held-things-plan-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "helpers/map-targeter-samples.ps1",
+                        "category":  "utility",
+                        "requiresGame":  false,
+                        "reason":  "辅助夹具、包装器或指定历史证据入口；不独立纳入套件"
+                    },
+                    {
+                        "path":  "helpers/native-agent-fixture.ps1",
+                        "category":  "utility",
+                        "requiresGame":  false,
+                        "reason":  "辅助夹具、包装器或指定历史证据入口；不独立纳入套件"
+                    },
+                    {
+                        "path":  "helpers/owned-smoke-game.ps1",
+                        "category":  "live",
+                        "requiresGame":  true,
+                        "reason":  "依赖真实游戏进程；任何离线套件均排除"
+                    },
+                    {
+                        "path":  "helpers/snapshot-receipt-fixture.ps1",
+                        "category":  "utility",
+                        "requiresGame":  false,
+                        "reason":  "辅助夹具、包装器或指定历史证据入口；不独立纳入套件"
+                    },
+                    {
+                        "path":  "helpers/test-inventory.ps1",
+                        "category":  "utility",
+                        "requiresGame":  false,
+                        "reason":  "辅助夹具、包装器或指定历史证据入口；不独立纳入套件"
+                    },
+                    {
+                        "path":  "helpers/watch-nowindow-desktop.ps1",
+                        "category":  "live",
+                        "requiresGame":  true,
+                        "reason":  "依赖真实游戏进程；任何离线套件均排除；需提供 OutputPath"
+                    },
+                    {
+                        "path":  "invoke-check.ps1",
+                        "category":  "utility",
+                        "requiresGame":  false,
+                        "reason":  "辅助夹具、包装器或指定历史证据入口；不独立纳入套件；需提供 Script"
+                    },
+                    {
+                        "path":  "isolated-desktop-process-launcher-runtime-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待"
+                    },
+                    {
+                        "path":  "launch-stage-receipts-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "offlineReviewSha256":  "7B2809C0B170FA6E96C421B1B2F79D70A51E2A3E3A532C08141D29DE7C987AF9",
+                        "parameters":  {
+                                           "OutputDirectory":  "{output}",
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "launcher-agent-command-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待"
+                    },
+                    {
+                        "path":  "launcher-deploy-cleanup-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待"
+                    },
+                    {
+                        "path":  "launcher-health-stop-smoke.ps1",
+                        "category":  "fast",
+                        "requiresGame":  false,
+                        "reason":  "核心离线回归（当前构建产物/模拟服务）",
+                        "offlineReviewSha256":  "88AF3A3EBB515F411430831428F8D051D6B7E66B52930722EA2AB0B85E562AAC"
+                    },
+                    {
+                        "path":  "launcher-json-date-compat-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待"
+                    },
+                    {
+                        "path":  "launcher-waylith-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "独立临时仓库和游戏替身的进程回归，不启动真实游戏",
+                        "offlineReviewSha256":  "7279FF34BFC233C12C306CA157A5B16E9E2B2131C09CE6F67DD922EFCAF0C5E7"
+                    },
+                    {
+                        "path":  "lean-bootstrap-smoke.ps1",
+                        "category":  "fast",
+                        "requiresGame":  false,
+                        "reason":  "核心离线回归（当前构建产物/模拟服务）",
+                        "offlineReviewSha256":  "701B4D6D51C1AAA029CED5784102FCA9D16D773D823B0AC389C4C66FF4D346F4"
+                    },
+                    {
+                        "path":  "letter-delivery-hooks-offline.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待；需提供 Candidate, GameDirectory, HarmonyPath",
+                        "parameters":  {
+                                           "OutputFile":  "{output}.json"
+                                       }
+                    },
+                    {
+                        "path":  "loaded-def-offline.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待；需提供 ReaderEvidence",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe",
+                                           "Output":  "{output}"
+                                       }
+                    },
+                    {
+                        "path":  "lord-membership-hooks-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待；需提供 Candidate, GameDirectory",
+                        "parameters":  {
+                                           "OutputFile":  "{output}.json"
+                                       }
+                    },
+                    {
+                        "path":  "lord-membership-plan-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "parameters":  {
+                                           "Output":  "{output}",
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "m26cd-validator-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "m27b-metadata-smoke.ps1",
+                        "category":  "fast",
+                        "requiresGame":  false,
+                        "reason":  "核心离线回归（当前构建产物/模拟服务）",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "m27b2-isolation-smoke.ps1",
+                        "category":  "fast",
+                        "requiresGame":  false,
+                        "reason":  "核心离线回归（当前构建产物/模拟服务）",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "m27b31-ledger-smoke.ps1",
+                        "category":  "fast",
+                        "requiresGame":  false,
+                        "reason":  "核心离线回归（当前构建产物/模拟服务）",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "m27b32-recovery-policy-smoke.ps1",
+                        "category":  "fast",
+                        "requiresGame":  false,
+                        "reason":  "核心离线回归（当前构建产物/模拟服务）",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "m27b32-recovery-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "m27b41-isolation-decision-smoke.ps1",
+                        "category":  "fast",
+                        "requiresGame":  false,
+                        "reason":  "核心离线回归（当前构建产物/模拟服务）",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "m27b42-runner-isolation-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "m3a1-owned-resource-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "m3a2-destroy-capability-smoke.ps1",
+                        "category":  "fast",
+                        "requiresGame":  false,
+                        "reason":  "核心离线回归（当前构建产物/模拟服务）",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "m3a3-spawn-recovery-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "m3b-adaptive-state-surface-getter-graph-smoke.ps1",
+                        "category":  "static",
+                        "requiresGame":  false,
+                        "reason":  "源码、文档、资产或静态验证契约"
+                    },
+                    {
+                        "path":  "m3b3-scene-observation-semantic-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "m3b3-targeter-semantic-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "m3b3-targeter-static-smoke.ps1",
+                        "category":  "static",
+                        "requiresGame":  false,
+                        "reason":  "源码、文档、资产或静态验证契约"
+                    },
+                    {
+                        "path":  "m3b3-ui-evidence-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "m3b3-ui-evidence-static-smoke.ps1",
+                        "category":  "static",
+                        "requiresGame":  false,
+                        "reason":  "源码、文档、资产或静态验证契约",
+                        "offlineReviewSha256":  "50E8F52DACEA46E50F233FE5E381941241872BCF6DA649196954C80E084AD1A8"
+                    },
+                    {
+                        "path":  "m3b3-ui-semantic-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "m3b3-ui-text-semantic-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "m3b3-ui-text-static-smoke.ps1",
+                        "category":  "static",
+                        "requiresGame":  false,
+                        "reason":  "源码、文档、资产或静态验证契约"
+                    },
+                    {
+                        "path":  "m3b5b-hiddenui-focus-activation-contract-smoke.ps1",
+                        "category":  "static",
+                        "requiresGame":  false,
+                        "reason":  "源码、文档、资产或静态验证契约",
+                        "offlineReviewSha256":  "004D94F7B2ED4E93D78C496FE0CF7DECDFCC74C1100B1A1A75D38A27C5F77F27"
+                    },
+                    {
+                        "path":  "m3b5b-hiddenui-isolated-desktop-contract-smoke.ps1",
+                        "category":  "static",
+                        "requiresGame":  false,
+                        "reason":  "源码、文档、资产或静态验证契约",
+                        "offlineReviewSha256":  "38EE06428BAE0B3BF843A752442B7029F689BFC4908280DB3FB5EA8D22D922EC"
+                    },
+                    {
+                        "path":  "m3b5b-isolated-desktop-spike-contract-smoke.ps1",
+                        "category":  "static",
+                        "requiresGame":  false,
+                        "reason":  "源码、文档、资产或静态验证契约"
+                    },
+                    {
+                        "path":  "m3m-runtime-monitor-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "map-targeter-hooks-offline.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待；需提供 Candidate, GameDirectory",
+                        "parameters":  {
+                                           "OutputFile":  "{output}.json"
+                                       }
+                    },
+                    {
+                        "path":  "map-targeter-offline.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe",
+                                           "Output":  "{output}"
+                                       }
+                    },
+                    {
+                        "path":  "mcp-server-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "offlineReviewSha256":  "ECFD987E9CDEB0EADB6AD4E271050E00562BF263D7C48273A0E5E68D6BE6F481",
+                        "parameters":  {
+                                           "OutputDirectory":  "{output}"
+                                       }
+                    },
+                    {
+                        "path":  "native-agent-fixture-smoke.ps1",
+                        "category":  "fast",
+                        "requiresGame":  false,
+                        "reason":  "连续模拟连接、停止取消和取消后重新监听，防止重复释放任务等待句柄"
+                    },
+                    {
+                        "path":  "native-helpers-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "parameters":  {
+                                           "OutputDirectory":  "{output}"
+                                       }
+                    },
+                    {
+                        "path":  "native-plan-tools-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "parameters":  {
+                                           "OutputDirectory":  "{output}"
+                                       }
+                    },
+                    {
+                        "path":  "native-pool-status-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "parameters":  {
+                                           "OutputDirectory":  "{output}"
+                                       }
+                    },
+                    {
+                        "path":  "native-storage-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "parameters":  {
+                                           "OutputDirectory":  "{output}"
+                                       }
+                    },
+                    {
+                        "path":  "native-tool-catalog-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待"
+                    },
+                    {
+                        "path":  "nonactivating-process-launcher-runtime-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待"
+                    },
+                    {
+                        "path":  "number-in-range-offline.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "offlineReviewSha256":  "100ED2F7903B4D269B6745D02ED4ED605F884C5838E42E133EF9470FA1FBBF95",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe",
+                                           "Output":  "{output}"
+                                       }
+                    },
+                    {
+                        "path":  "pawn-abilities-plan-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待；需提供 Samples",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe",
+                                           "Output":  "{output}"
+                                       }
+                    },
+                    {
+                        "path":  "pawn-capacity-offline.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待；需提供 ReaderEvidence",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe",
+                                           "Output":  "{output}"
+                                       }
+                    },
+                    {
+                        "path":  "pawn-held-slots-offline.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待；需提供 ReaderEvidence",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe",
+                                           "Output":  "{output}"
+                                       }
+                    },
+                    {
+                        "path":  "pawn-jobs-hooks-offline.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待；需提供 Candidate, GameDirectory, HarmonyPath",
+                        "parameters":  {
+                                           "OutputFile":  "{output}.json"
+                                       }
+                    },
+                    {
+                        "path":  "pawn-jobs-plan-offline.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待；需提供 ReaderEvidence",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe",
+                                           "Output":  "{output}"
+                                       }
+                    },
+                    {
+                        "path":  "pool-mod-source-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待"
+                    },
+                    {
+                        "path":  "preset-input-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待"
+                    },
+                    {
+                        "path":  "profile-path-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "offlineReviewSha256":  "73ABC62C38448DE1123B50EF649D3EB6C0AC0E9155E67FFDE5D5AC43DC351326",
+                        "parameters":  {
+                                           "OutputDirectory":  "{output}"
+                                       }
+                    },
+                    {
+                        "path":  "profile-prerequisites-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待"
+                    },
+                    {
+                        "path":  "protocol-smoke.ps1",
+                        "category":  "fast",
+                        "requiresGame":  false,
+                        "reason":  "核心离线回归（当前构建产物/模拟服务）",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "public-api-smoke.ps1",
+                        "category":  "static",
+                        "requiresGame":  false,
+                        "reason":  "源码、文档、资产或静态验证契约"
+                    },
+                    {
+                        "path":  "quest-signals-plan-offline.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待；需提供 ReaderEvidence",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe",
+                                           "Output":  "{output}"
+                                       }
+                    },
+                    {
+                        "path":  "quests-plan-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待；需提供 Samples",
+                        "parameters":  {
+                                           "Output":  "{output}",
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "queued-incidents-hooks-offline.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待；需提供 Candidate, GameDirectory, HarmonyPath",
+                        "parameters":  {
+                                           "OutputFile":  "{output}.json"
+                                       }
+                    },
+                    {
+                        "path":  "read-only-batch-plan-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "read-only-batch-smoke.ps1",
+                        "category":  "fast",
+                        "requiresGame":  false,
+                        "reason":  "批量服务端/计划回归；BatchOnly 跳过 121 秒空闲等待",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "run-offline-checks.ps1",
+                        "category":  "utility",
+                        "requiresGame":  false,
+                        "reason":  "辅助夹具、包装器或指定历史证据入口；不独立纳入套件"
+                    },
+                    {
+                        "path":  "run-state-atomic-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "offlineReviewSha256":  "B502800FF889C05400B5B8CFEC720ABE440C5880E8A55FAE93C90AB2FCDAB6EB"
+                    },
+                    {
+                        "path":  "runtime-agent-reuse-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "完整服务端/Controller 回归，含 121 秒真实空闲等待；fast 仅经批量包装器执行 BatchOnly 分支"
+                    },
+                    {
+                        "path":  "runtime-log-baseline-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "scenario-identity-receipt-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待"
+                    },
+                    {
+                        "path":  "scene-diff-offline.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe",
+                                           "Output":  "{output}"
+                                       }
+                    },
+                    {
+                        "path":  "scene-runtime-smoke.ps1",
+                        "category":  "live",
+                        "requiresGame":  true,
+                        "reason":  "依赖真实游戏进程；任何离线套件均排除"
+                    },
+                    {
+                        "path":  "semantic-runtime-smoke.ps1",
+                        "category":  "live",
+                        "requiresGame":  true,
+                        "reason":  "依赖真实游戏进程；任何离线套件均排除"
+                    },
+                    {
+                        "path":  "semantic-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "session-listener-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待"
+                    },
+                    {
+                        "path":  "snapshot-domain-offline.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe",
+                                           "Output":  "{output}"
+                                       }
+                    },
+                    {
+                        "path":  "step-registry-smoke.ps1",
+                        "category":  "fast",
+                        "requiresGame":  false,
+                        "reason":  "核心离线回归（当前构建产物/模拟服务）",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "storage-path-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "parameters":  {
+                                           "OutputDirectory":  "{output}"
+                                       }
+                    },
+                    {
+                        "path":  "target-damage-hooks-offline.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待；需提供 Candidate, GameDirectory, HarmonyPath",
+                        "parameters":  {
+                                           "OutputFile":  "{output}.json"
+                                       }
+                    },
+                    {
+                        "path":  "target-damage-plan-offline.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待；需提供 ReaderEvidence",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe",
+                                           "Output":  "{output}"
+                                       }
+                    },
+                    {
+                        "path":  "test-inventory-smoke.ps1",
+                        "category":  "fast",
+                        "requiresGame":  false,
+                        "reason":  "核心离线回归（当前构建产物/模拟服务）"
+                    },
+                    {
+                        "path":  "test-pool-boot-proof.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
+                        "offlineReviewSha256":  "4B5A8C22C18F813D11B6BBDA301FB87E08076707EA266477B18176D2605BB8B9"
+                    },
+                    {
+                        "path":  "testplan-runtime-smoke.ps1",
+                        "category":  "live",
+                        "requiresGame":  true,
+                        "reason":  "依赖真实游戏进程；任何离线套件均排除"
+                    },
+                    {
+                        "path":  "testplan-smoke.ps1",
+                        "category":  "fast",
+                        "requiresGame":  false,
+                        "reason":  "核心离线回归（当前构建产物/模拟服务）",
+                        "parameters":  {
+                                           "ControllerExe":  "{repo}/bin/controller/RimWorldAutoTestHarness.Controller.exe"
+                                       }
+                    },
+                    {
+                        "path":  "warm-launcher-handoff-smoke.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "提取启动函数并替换成临时假启动器，验证进程交接和失败路径",
+                        "offlineReviewSha256":  "F42C5C1E647E09719E2F4A560825FF5DDDDD10E0C0F3F5E48209505DD7A1D89C"
+                    },
+                    {
+                        "path":  "warm-session-fresh-process-identity-smoke.ps1",
+                        "category":  "static",
+                        "requiresGame":  false,
+                        "reason":  "源码、文档、资产或静态验证契约",
+                        "offlineReviewSha256":  "E6B2C0E7B07C09CB365A7149AD764212AA1BE9E7E897AB0CF40D783081B3DBAB"
+                    },
+                    {
+                        "path":  "warm-session-identity-preservation-smoke.ps1",
+                        "category":  "static",
+                        "requiresGame":  false,
+                        "reason":  "源码、文档、资产或静态验证契约",
+                        "offlineReviewSha256":  "8106CC85486FEB41D4DD09649342637FFBEF7E71A2CD3EA4C9619B6673D4B608"
+                    },
+                    {
+                        "path":  "warm-session-lazy-reset-smoke.ps1",
+                        "category":  "fast",
+                        "requiresGame":  false,
+                        "reason":  "核心离线回归（当前构建产物/模拟服务）",
+                        "offlineReviewSha256":  "5CDF134B9EF27014F8FB9040E8FEDC0641AF9C923A022AB7CE15419788DFB1B6"
+                    },
+                    {
+                        "path":  "world-targeter-hooks-offline.ps1",
+                        "category":  "extended",
+                        "requiresGame":  false,
+                        "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待；需提供 Candidate, GameDirectory, HarmonyPath",
+                        "parameters":  {
+                                           "OutputFile":  "{output}.json"
+                                       }
+                    }
+                ]
+}

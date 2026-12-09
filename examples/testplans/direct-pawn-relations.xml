@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 专用夹具：四名 Human 已入图，22 与 23 同名。21 与 22 的 Spouse 始于 tick 100，
+     21 指向 24 的 Parent 始于 tick 101。用于其他存档时，替换为对应的真实 ID 和起始 tick。 -->
+<TestPlan version="1" observeFramePerformance="false">
+  <TestCase id="Harness.Xml.N10.DirectPawnRelations">
+    <Act>
+      <ReadDirectPawnRelations pawnId="Thing_Human21" otherPawnId="Thing_Human22" defName="Spouse" result="spouseForward" />
+      <ReadDirectPawnRelations pawnId="Thing_Human22" otherPawnId="Thing_Human21" defName="Spouse" result="spouseReverse" />
+      <ReadDirectPawnRelations pawnId="Thing_Human21" otherPawnId="Thing_Human24" defName="Parent" result="parentForward" />
+      <ReadDirectPawnRelations pawnId="Thing_Human24" otherPawnId="Thing_Human21" defName="Parent" result="parentReverse" />
+      <ReadDirectPawnRelations pawnId="Thing_Human21" otherPawnId="Thing_Human23" defName="Spouse" result="sameNameMiss" />
+    </Act>
+    <Assert>
+      <AssertEquals actual="$spouseReverse.gameId" expected="$spouseForward.gameId" />
+      <AssertEquals actual="$parentForward.gameId" expected="$spouseForward.gameId" />
+      <AssertEquals actual="$parentReverse.gameId" expected="$spouseForward.gameId" />
+      <AssertEquals actual="$sameNameMiss.gameId" expected="$spouseForward.gameId" />
+      <AssertDirectPawnRelations actual="$spouseForward"
+        expected='[{"pawnId":"Thing_Human21","otherPawnId":"Thing_Human22","defName":"Spouse","direction":"outgoing","startTicks":100,"reflexive":true}]' />
+      <AssertDirectPawnRelations actual="$spouseReverse"
+        expected='[{"pawnId":"Thing_Human22","otherPawnId":"Thing_Human21","defName":"Spouse","direction":"outgoing","startTicks":100,"reflexive":true}]' />
+      <AssertDirectPawnRelations actual="$parentForward"
+        expected='[{"pawnId":"Thing_Human21","otherPawnId":"Thing_Human24","defName":"Parent","direction":"outgoing","startTicks":101,"reflexive":false}]' />
+      <AssertDirectPawnRelations actual="$parentReverse" expected="[]" />
+      <AssertDirectPawnRelations actual="$sameNameMiss" expected="[]" />
+    </Assert>
+  </TestCase>
+</TestPlan>

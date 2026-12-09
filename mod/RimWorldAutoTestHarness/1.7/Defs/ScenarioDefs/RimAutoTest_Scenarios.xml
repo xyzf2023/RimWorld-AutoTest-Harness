@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <ScenarioDef ParentName="ScenarioBase">
+    <defName>RimAutoTest_Minimal</defName>
+    <label>RimAutoTest Minimal</label>
+    <description>Harness-owned minimal scenario for local automated tests.</description>
+    <scenario>
+      <showInUI>false</showInUI>
+      <summary>One standing colonist with no starting resources.</summary>
+      <parts>
+        <li Class="ScenPart_ConfigPage_ConfigureStartingPawns">
+          <def>ConfigPage_ConfigureStartingPawns</def>
+          <pawnCount>1</pawnCount>
+          <pawnChoiceCount>1</pawnChoiceCount>
+        </li>
+        <li Class="ScenPart_PlayerPawnsArriveMethod">
+          <def>PlayerPawnsArriveMethod</def>
+          <visible>false</visible>
+          <method>Standing</method>
+        </li>
+      </parts>
+    </scenario>
+  </ScenarioDef>
+</Defs>

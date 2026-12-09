@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  输入为已暂停、已完成接网的原版场景。将下列地图及三个实体 ID 换成本轮实际稳定 ID。
+  电池 A 与电线 C 属于同一网，电池 B 属于另一网。两网各有一节正常工作的原版电池。
+  A 网没有发电机和负载，储能 390 至 410 瓦日；B 网储能 190 至 210 瓦日。
+  关闭无限供电。三个锚点在同一 tick 采样。
+-->
+<TestPlan version="1" observeFramePerformance="false">
+  <TestCase id="Harness.Xml.N05.PowerNetwork">
+    <Arrange>
+      <EnsureGameReady />
+      <Pause value="true" />
+    </Arrange>
+    <Act>
+      <ReadPowerNetwork mapId="Map_1" anchorThingId="Thing_Battery101" result="a" />
+      <ReadPowerNetwork mapId="$a.mapId" anchorThingId="Thing_Battery102" result="b" />
+      <ReadPowerNetwork mapId="$a.mapId" anchorThingId="Thing_PowerConduit103" result="c" />
+    </Act>
+    <Assert>
+      <AssertPowerNetworkRelation left="$a" right="$b" relation="separate" />
+      <AssertPowerNetworkRelation left="$a" right="$c" relation="same" />
+      <AssertFalse value="$a.unlimitedPower" />
+      <AssertFalse value="$b.unlimitedPower" />
+      <AssertEquals actual="$a.energyRateUnit" expected="Wd/tick" />
+      <AssertNumberInRange actual="$a.netEnergyGainPerTick" min="0" max="0" />
+      <AssertEquals actual="$a.energyUnit" expected="Wd" />
+      <AssertEquals actual="$b.energyUnit" expected="Wd" />
+      <AssertEquals actual="$a.batteryCount" expected="1" />
+      <AssertEquals actual="$b.batteryCount" expected="1" />
+      <AssertNumberInRange actual="$a.storedEnergy" min="390" max="410" />
+      <AssertNumberInRange actual="$b.storedEnergy" min="190" max="210" />
+    </Assert>
+  </TestCase>
+</TestPlan>

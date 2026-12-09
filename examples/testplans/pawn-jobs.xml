@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 使用有渲染的测试会话，供 MovePawn 通过菜单下令。需有一名可征召的健康殖民者，附近有空闲且可达的格子。 -->
+<TestPlan version="1" observeFramePerformance="false">
+  <TestCase id="Harness.Xml.N01.Goto">
+    <Arrange>
+      <EnsureGameReady />
+      <Pause value="true" />
+      <FindPawn first="true" result="pawn" />
+      <FindWalkableCell nearPawn="$pawn" minDistance="3" maxDistance="6" result="cell" />
+      <Draft pawn="$pawn" value="true" />
+      <BeginPawnJobs pawnId="$pawn" result="start" />
+    </Arrange>
+    <Act>
+      <MovePawn pawn="$pawn" x="$cell.x" z="$cell.z" />
+      <StepTicks ticks="30" />
+      <ReadPawnJobs cursor="$start.cursor" result="interval" />
+    </Act>
+    <Assert>
+      <AssertPawnJobEvent interval="$interval" kind="started" jobDef="Goto" target="A"
+                          mapId="$start.baseline.mapId" x="$cell.x" z="$cell.z" result="assigned" />
+      <AssertPawnJobEvent interval="$interval" kind="ended" jobId="$assigned.jobId" jobDef="Goto"
+                          outcome="succeeded" condition="Succeeded" target="A"
+                          mapId="$start.baseline.mapId" x="$cell.x" z="$cell.z" />
+    </Assert>
+    <Cleanup>
+      <EndPawnJobs cursor="$start.cursor" result="closed" />
+      <Draft pawn="$pawn" value="$pawn.drafted" />
+    </Cleanup>
+  </TestCase>
+</TestPlan>

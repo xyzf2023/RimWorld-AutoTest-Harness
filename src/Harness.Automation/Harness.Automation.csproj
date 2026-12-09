@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\..\Version.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>RimWorldAutoTestHarness.Automation</AssemblyName>
+    <RootNamespace>RimWorldAutoTestHarness.Automation</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Harness.PlanTools/Harness.PlanTools.csproj" />
+    <Compile Include="..\..\tools\NonActivatingProcessLauncher\WindowsVolume.cs" Link="WindowsVolume.cs" />
+  </ItemGroup>
+</Project>

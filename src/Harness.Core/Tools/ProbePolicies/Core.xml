@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  M2.6-B Core Probe policy.
+
+  These rules are intentionally minimal and were added only after direct source
+  verification against xyzf2023/xyzf-GPT-rimworld (RimWorld 1.6 decompiled
+  source, commit 8e5b9d2f6392efcb1b4b03b4d6abc7ad5ec3d822).
+
+  Anything not listed below remains denied by default.
+-->
+<ProbePolicy version="1" id="Core">
+  <Allow root="pawn" type="Verse.Pawn" assembly="Assembly-CSharp" path="Dead" typeMatch="assignable" />
+  <Allow root="pawn" type="Verse.Pawn" assembly="Assembly-CSharp" path="Position" typeMatch="assignable" />
+  <Allow root="thing" type="Verse.Thing" assembly="Assembly-CSharp" path="stackCount" typeMatch="assignable" />
+  <Allow root="comp" type="RimWorld.CompPowerBattery" assembly="Assembly-CSharp" path="StoredEnergy" typeMatch="exact" />
+  <!-- M3-B4 Generic Map Fixture: real vanilla power and interaction-cell state.
+       Source-verified public safe getters on the deployed Assembly-CSharp:
+       CompPowerTrader.PowerOn, CompRefuelable.Fuel, and Building.InteractionCell.
+       Read-only. -->
+  <Allow root="comp" type="RimWorld.CompPowerTrader" assembly="Assembly-CSharp" path="PowerOn" typeMatch="exact" />
+  <Allow root="comp" type="RimWorld.CompRefuelable" assembly="Assembly-CSharp" path="Fuel" typeMatch="exact" />
+  <Allow root="thing" type="Verse.Building" assembly="Assembly-CSharp" path="InteractionCell" typeMatch="assignable" />
+</ProbePolicy>

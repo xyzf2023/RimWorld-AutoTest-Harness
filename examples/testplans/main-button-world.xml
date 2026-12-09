@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 从一张已加载地图的正常玩家视图开始，主按钮栏可操作，当前未打开主标签。 -->
+<TestPlan version="1" observeFramePerformance="false">
+  <TestCase id="Harness.Xml.E10.WorldRoundTrip">
+    <Act>
+      <ActivateMainButton defName="World" expectedView="map" outcome="world" result="opened" />
+      <AssertEquals actual="$opened.actualDefName" expected="World" />
+      <AssertTrue value="$opened.postconditionVerified" />
+      <AssertEquals actual="$opened.returnedViewRequest" expected="world" />
+      <AssertEquals actual="$opened.after.view" expected="world" />
+      <ActivateMainButton defName="World" expectedView="world" outcome="map" result="closed" />
+    </Act>
+    <Assert>
+      <AssertEquals actual="$closed.gameId" expected="$opened.gameId" />
+      <AssertEquals actual="$closed.actualDefName" expected="World" />
+      <AssertTrue value="$closed.postconditionVerified" />
+      <AssertEquals actual="$closed.returnedViewRequest" expected="map" />
+      <AssertEquals actual="$closed.after.view" expected="map" />
+    </Assert>
+  </TestCase>
+</TestPlan>

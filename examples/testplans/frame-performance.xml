@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TestPlan version="1" observeFramePerformance="true">
+  <TestCase id="Harness.Xml.FramePerformance">
+    <Arrange>
+      <EnsureGameReady />
+      <Pause value="false" />
+    </Arrange>
+    <Act>
+      <WaitUntil timeoutSeconds="30" result="first">
+        <GameTicksAtLeast ticks="300" />
+      </WaitUntil>
+      <WaitUntil timeoutSeconds="30" result="second">
+        <GameTicksAtLeast ticks="600" />
+      </WaitUntil>
+    </Act>
+    <Assert>
+      <AssertTrue value="$first.satisfied" />
+      <AssertTrue value="$second.satisfied" />
+    </Assert>
+    <Cleanup>
+      <Pause value="true" />
+    </Cleanup>
+  </TestCase>
+</TestPlan>

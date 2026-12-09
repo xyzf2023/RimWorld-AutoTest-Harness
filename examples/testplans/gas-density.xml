@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 夹具前提：Map_17 已暂停。(5,6) 的烟雾密度为 181、腐臭气体密度为 67；相邻的 (6,6) 没有烟雾。 -->
+<TestPlan version="1" observeFramePerformance="false">
+  <TestCase id="Harness.Xml.E07.GasDensity">
+    <Arrange>
+      <ReadGasDensity mapId="Map_17" gasType="BlindSmoke" x="5" z="6" result="smoke" />
+      <ReadGasDensity mapId="$smoke.mapId" gasType="RotStink" x="$smoke.x" z="$smoke.z" result="rot" />
+      <ReadGasDensity mapId="$smoke.mapId" gasType="$smoke.gasType" x="6" z="$smoke.z" result="zero" />
+      <ReadGasDensity mapId="$smoke.mapId" gasType="$smoke.gasType" x="$smoke.x" z="$smoke.z"
+                      width="2" height="2" result="area" />
+    </Arrange>
+    <Assert>
+      <AssertEquals actual="$rot.gameId" expected="$smoke.gameId" />
+      <AssertEquals actual="$zero.gameId" expected="$smoke.gameId" />
+      <AssertEquals actual="$area.gameId" expected="$smoke.gameId" />
+      <AssertEquals actual="$rot.gameTick" expected="$smoke.gameTick" />
+      <AssertEquals actual="$zero.gameTick" expected="$smoke.gameTick" />
+      <AssertEquals actual="$area.gameTick" expected="$smoke.gameTick" />
+      <AssertNumberInRange actual="$smoke.density" min="181" max="181" />
+      <AssertEquals actual="$rot.density" expected="67" />
+      <AssertEquals actual="$zero.density" expected="0" />
+      <AssertEquals actual="$area.state" expected="sampled" />
+      <AssertFalse value="$area.truncated" />
+      <AssertEquals actual="$area.density" expected="null" />
+    </Assert>
+  </TestCase>
+</TestPlan>

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TestPlan version="1" observeFramePerformance="false">
+  <TestCase id="Harness.Xml.E04.PawnHeldSlots">
+    <Arrange>
+      <EnsureGameReady />
+      <Pause value="true" />
+      <SnapshotScene scope="map" category="pawn" maxEntries="4096" result="before" />
+      <PreparePawn mapId="$before.mapId" pawnKindDefName="Colonist" factionDefName="PlayerColony" result="prepared" />
+      <SpawnPreparedPawn mapId="$before.mapId" pawn="$prepared" result="spawned" />
+      <SnapshotScene scope="map" category="pawn" mapId="$before.mapId" maxEntries="4096" result="after" />
+      <DiffScene before="$before" after="$after" defName="Human" requireSingleAdded="true" result="delta" />
+      <AssertEquals actual="$delta.singleAdded.entityId" expected="$spawned.pawnId" />
+    </Arrange>
+    <Act>
+      <ReadHeldThings anchorId="$delta.singleAdded.entityId" mapId="$delta.domain.objectId" holderSlot="pawn:inventory" result="inventory" />
+      <ReadHeldThings anchorId="$delta.singleAdded.entityId" mapId="$delta.domain.objectId" holderSlot="pawn:equipment" result="equipment" />
+      <ReadHeldThings anchorId="$delta.singleAdded.entityId" mapId="$delta.domain.objectId" holderSlot="pawn:apparel" result="apparel" />
+      <ReadHeldThings anchorId="$delta.singleAdded.entityId" mapId="$delta.domain.objectId" holderSlot="pawn:carry" result="carry" />
+      <AssertHeldThings actual="$carry" empty="true" />
+      <ReadHeldThings anchorId="$delta.singleAdded.entityId" mapId="$delta.domain.objectId" holderSlot="pawn:inventory" result="inventoryAgain" />
+      <AssertHeldThings expected="$inventory" actual="$inventoryAgain" mode="strictSameGame" />
+      <SaveScenario name="HarnessAutoTest_E04_PawnHeldSlots" captureReceipt="true" result="saved" />
+      <LoadScenario name="HarnessAutoTest_E04_PawnHeldSlots" expectedReceipt="$saved.receipt" result="loaded" />
+      <ReadHeldThings anchorId="$delta.singleAdded.entityId" mapId="$delta.domain.objectId" holderSlot="pawn:apparel" result="restoredApparel" />
+    </Act>
+    <Assert>
+      <AssertHeldThings expected="$apparel" actual="$restoredApparel" mode="verifiedReload" load="$loaded" />
+    </Assert>
+    <Cleanup>
+      <RemovePawnFixture mapId="$before.mapId" pawn="$prepared.pawnId" />
+    </Cleanup>
+  </TestCase>
+</TestPlan>

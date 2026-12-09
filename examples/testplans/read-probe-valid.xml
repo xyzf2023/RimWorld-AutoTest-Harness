@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 使用公开 Core 策略读取地图上首名角色的死亡状态。 -->
+<TestPlan version="1">
+  <TestCase id="Harness.Xml.ReadProbe.Example">
+    <Arrange>
+      <EnsureGameReady />
+      <Pause value="true" />
+      <FindPawn result="pawn" first="true" />
+      <ReadProbe root="pawn" pawn="$pawn" path="Dead" policy="Core" result="dead" />
+    </Arrange>
+
+    <Assert>
+      <AssertEquals actual="$dead.value" expected="false" />
+    </Assert>
+
+    <Cleanup>
+    </Cleanup>
+  </TestCase>
+</TestPlan>

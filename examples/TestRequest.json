@@ -1,0 +1,10 @@
+{
+  "protocolVersion": 1,
+  "runId": "example-run",
+  "mode": "targeted",
+  "caseIds": [
+    "Harness.SelfTest.Basic"
+  ],
+  "outputDirectory": "E:\\RimWorld-AutoTest-Harness\\runs\\example-run",
+  "autoExit": true
+}

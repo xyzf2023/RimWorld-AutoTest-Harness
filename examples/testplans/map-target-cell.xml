@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  有渲染的英文测试会话。当前地图唯一的 Colonist 已征召，佩戴有剩余次数的原版跳跃背包；
+  周围三至五格有视线可达、适合落地的空格。其他语言将 Jump 改为该命令的实际显示标签。
+-->
+<TestPlan version="1" observeFramePerformance="false">
+  <TestCase id="Harness.Xml.E08.MapTargetCell">
+    <Arrange>
+      <Pause value="true" />
+      <FindPawn pawnKindDefName="Colonist" result="actor" />
+      <FindWalkableCell nearPawn="$actor" minDistance="3" maxDistance="5" result="cell" />
+      <SnapshotTargeterState result="idle" />
+      <AssertFalse value="$idle.anyTargeting" />
+      <FindGizmo pawn="$actor" label="Jump" result="jump" />
+      <AssertTrue value="$jump.enabled" />
+      <InvokeGizmo pawn="$actor" gizmo="$jump.id" />
+      <SnapshotTargeterState result="active" />
+      <AssertEquals actual="$active.owner" expected="map" />
+    </Arrange>
+    <Act>
+      <ClickMapTargetCell mapId="$active.mapId" sessionId="$active.sessionId"
+                          x="$cell.x" z="$cell.z" result="hit" />
+      <AssertTrue value="$hit.accepted" />
+      <AssertFalse value="$hit.continuesTargeting" />
+      <StepTicks ticks="180" />
+    </Act>
+    <Assert>
+      <AssertPawnPosition pawn="$actor.pawnId" x="$cell.x" z="$cell.z" />
+    </Assert>
+  </TestCase>
+</TestPlan>

@@ -1,0 +1,49 @@
+namespace RimWorldAutoTestHarness.Controller.TestPlans.Steps
+{
+    internal static class BuiltInTestPlanSteps
+    {
+        internal static void RegisterAll(TestPlanStepRegistry registry)
+        {
+            GamePawnTestPlanSteps.Register(registry);
+            SceneTestPlanSteps.Register(registry);
+            SceneObservationTestPlanSteps.Register(registry);
+            CorpseTestPlanSteps.Register(registry);
+            SnapshotDomainTestPlanStep.Register(registry);
+            DesignationTestPlanSteps.Register(registry);
+            LoadedDefTestPlanStep.Register(registry);
+            ResearchTestPlanStep.Register(registry);
+            AdaptiveStateSurfaceDiffTestPlanStep.Register(registry);
+            ProbeTestPlanSteps.Register(registry);
+            DebugRuntimeStateTestPlanSteps.Register(registry);
+            InteractionTestPlanSteps.Register(registry);
+            DeveloperActionTestPlanSteps.Register(registry);
+            UiTestPlanSteps.Register(registry);
+            TargeterTestPlanSteps.Register(registry);
+            EvidenceTestPlanSteps.Register(registry);
+            LetterObservationTestPlanSteps.Register(registry);
+            LordMembershipTestPlanSteps.Register(registry);
+            PawnJobTestPlanSteps.Register(registry);
+            ReservationTestPlanSteps.Register(registry);
+            BillTestPlanSteps.Register(registry);
+            CountedResourceTestPlanStep.Register(registry);
+            GasDensityTestPlanStep.Register(registry);
+            PowerNetworkTestPlanSteps.Register(registry);
+            GameConditionTestPlanStep.Register(registry);
+            GameConditionAssertion.Register(registry);
+            QueuedIncidentTestPlanSteps.Register(registry);
+            TargetDamageTestPlanSteps.Register(registry);
+            QuestTestPlanSteps.Register(registry);
+            QuestSignalTestPlanSteps.Register(registry);
+            PlayerWealthTestPlanSteps.Register(registry);
+            PawnFixtureTestPlanSteps.Register(registry);
+            PawnHealthTestPlanSteps.Register(registry);
+            DirectPawnRelationSteps.Register(registry);
+            FactionRelationTestPlanStep.Register(registry);
+            WorldPawnMembershipTestPlanStep.Register(registry);
+            PawnCapacityTestPlanStep.Register(registry);
+            PawnAbilityTestPlanStep.Register(registry);
+            WaitTestPlanStep.Register(registry);
+            AssertionTestPlanSteps.Register(registry);
+        }
+    }
+}

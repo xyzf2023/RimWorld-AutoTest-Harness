@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  M2.6-C static example only. This file is intended to validate the XML DSL and
+  does NOT claim RimWorld Runtime PASS. Labels are UI text and may depend on the
+  active game state / language; runtime acceptance must discover a real target.
+-->
+<TestPlan version="1">
+  <TestCase id="Harness.Xml.M26C.Interactions">
+    <Arrange>
+      <EnsureGameReady />
+      <FindPawn first="true" result="pawn" />
+      <FindWalkableCell nearPawn="$pawn" minDistance="3" maxDistance="8" result="target" />
+      <FindGizmo pawn="$pawn" label="Draft" result="draftGizmo" />
+    </Arrange>
+    <Act>
+      <InvokeGizmo pawn="$pawn" gizmo="$draftGizmo.id" result="invoke" />
+      <OpenFloatMenu pawn="$pawn" x="$target.x" z="$target.z" result="menu" />
+      <FindFloatMenuOption label="Go here" result="gotoOption" />
+    </Act>
+    <Assert>
+      <AssertTrue value="$invoke.executed" />
+      <AssertTrue value="$gotoOption.found" />
+    </Assert>
+    <Cleanup>
+      <CloseFloatMenu />
+    </Cleanup>
+  </TestCase>
+</TestPlan>

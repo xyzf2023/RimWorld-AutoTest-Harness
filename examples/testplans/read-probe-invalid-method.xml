@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  M2.6-B invalid ReadProbe example: method-call path.
+
+  This file is EXPECTED to be REJECTED by the static TestPlan validator with a
+  ValidationError, because the path "GetComponent()" contains a method call.
+  Such paths are never allowed (no method invocation on the target).
+
+  Intended for validator tests only; do not run against a real Runtime.
+-->
+<TestPlan version="1">
+  <TestCase id="Harness.Xml.ReadProbe.InvalidMethod">
+    <Arrange>
+      <EnsureGameReady />
+      <FindPawn result="pawn" first="true" />
+      <ReadProbe root="pawn" pawn="$pawn" path="GetComponent()" policy="Core" result="x" />
+    </Arrange>
+  </TestCase>
+</TestPlan>

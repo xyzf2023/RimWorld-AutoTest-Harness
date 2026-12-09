@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/Harness.Core/Tools/Observation/TargetDamageObservation.cs" />
+    <Compile Include="../../src/Harness.Core/Tools/Observation/TargetDamageEvidence.cs" />
+    <Compile Include="../../src/Harness.Core/Tools/Observation/SnapshotMoment.cs" />
+    <Compile Include="../../src/Harness.Core/Tools/Vanilla/ScenarioGameIdentity.cs" />
+  </ItemGroup>
+</Project>

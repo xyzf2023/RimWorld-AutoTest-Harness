@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TestPlan version="1" observeFramePerformance="false">
+  <TestCase id="Harness.Xml.N08.LoadedDef">
+    <Act>
+      <ReadLoadedDef defType="JobDef" defName="HaulToCell" fields="driverClass" result="haul" />
+      <ReadLoadedDef defType="ThingDef" defName="BionicArm" result="arm" />
+      <ReadLoadedDef defType="RecipeDef" defName="InstallBionicArm" fields="addsHediff" result="install" />
+      <ReadLoadedDef defType="HediffDef" defName="BionicArm" fields="spawnThingOnRemoved" result="implant" />
+      <ReadLoadedDef defType="ThingDef" defName="FabricationBench" fields="recipes" result="bench" />
+      <ReadLoadedDef defType="ResearchProjectDef" defName="MedicineProduction" fields="prerequisites" result="medicine" />
+      <ReadLoadedDef defType="JobDef" defName="HarnessN08_MissingSentinel" result="absent" />
+    </Act>
+    <Assert>
+      <AssertEquals actual="$haul.status" expected="found" />
+      <AssertEquals actual="$haul.fields.driverClass.value" expected="Verse.AI.JobDriver_HaulToCell" />
+      <AssertTrue value="$arm.exists" />
+      <AssertTrue value="$implant.exists" />
+      <AssertEquals actual="$install.fields.addsHediff.value.defType" expected="$implant.defType" />
+      <AssertEquals actual="$install.fields.addsHediff.value.defName" expected="$implant.defName" />
+      <AssertEquals actual="$implant.fields.spawnThingOnRemoved.value.defType" expected="$arm.defType" />
+      <AssertEquals actual="$implant.fields.spawnThingOnRemoved.value.defName" expected="$arm.defName" />
+      <AssertEquals actual="$bench.fields.recipes.status" expected="ok" />
+      <AssertEquals actual="$medicine.fields.prerequisites.status" expected="ok" />
+      <AssertEquals actual="$absent.status" expected="missing" />
+      <AssertFalse value="$absent.exists" />
+    </Assert>
+  </TestCase>
+</TestPlan>

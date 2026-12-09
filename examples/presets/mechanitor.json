@@ -1,0 +1,37 @@
+{
+  "start": {
+    "testBandwidth": true,
+    "mechs": [
+      { "pawnKindDefName": "Mech_Lifter", "count": 2, "overseerPresetId": "mechanitor" }
+    ]
+  },
+  "world": {
+    "seedString": "HarnessMechanitor",
+    "planetCoverage": 0.05
+  },
+  "map": {
+    "uniformTerrain": true,
+    "mapSize": 60,
+    "terrainDefName": "MetalTile"
+  },
+  "pawns": [
+    {
+      "id": "mechanitor",
+      "label": "Mechanitor",
+      "enableSkillOverrides": true,
+      "skills": [
+        { "skillDefName": "Crafting", "level": 14, "passion": "Major" }
+      ],
+      "hediffs": [
+        { "hediffDefName": "MechlinkImplant", "targetBodyPartDefName": "Brain" }
+      ]
+    }
+  ],
+  "research": {
+    "mode": "Selected",
+    "projectDefNames": ["MicroelectronicsBasics"]
+  },
+  "supplies": {
+    "items": [{ "thingDefName": "Steel", "count": 125 }]
+  }
+}

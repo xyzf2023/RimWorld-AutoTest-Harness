@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 夹具前提：已知 ID 的死者 Thing_Human42 仍登记在当前世界的 dead 组。 -->
+<TestPlan version="1" observeFramePerformance="false">
+  <TestCase id="Harness.Xml.N06.WorldPawnMembership">
+    <Act>
+      <ReadWorldPawnMembership pawnId="Thing_Human42" result="baseline" />
+      <ReadWorldPawnMembership pawnId="$baseline.pawnId" expectedGameId="$baseline.gameId" result="repeat" />
+    </Act>
+    <Assert>
+      <AssertSnapshotDomain before="$baseline" after="$repeat" />
+      <AssertEquals actual="$baseline.membership" expected="present" />
+      <AssertEquals actual="$repeat.contains" expected="true" />
+      <AssertEquals actual="$repeat.group" expected="dead" />
+      <AssertEquals actual="$repeat.dead" expected="true" />
+      <AssertEquals actual="$repeat.spawned" expected="false" />
+    </Assert>
+  </TestCase>
+</TestPlan>

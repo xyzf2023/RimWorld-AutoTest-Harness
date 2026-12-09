@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  已暂停的地图有殖民者，任务管理器中有两个同根同标题的任务，ID 为 17 和 18。
+  两封同 Def、同标题、同正文的选择信已排队，第一个 tick 尚未送达，随后 600 tick 内同时送达。
+  第一封引用任务 17 和殖民者所属派系，第二封引用任务 18 和另一派系 Faction_23。观察窗口内只有这两封信送达。
+  换用其他输入时，将任务 17、18 和派系 Faction_23 替换为该局已知的实例 ID。
+-->
+<TestPlan version="1" observeFramePerformance="false">
+  <TestCase id="Harness.Xml.E05.LetterAssociations">
+    <Arrange>
+      <EnsureGameReady />
+      <Pause value="true" />
+      <SnapshotQuests questId="17" result="firstQuest" />
+      <SnapshotQuests questId="18" result="secondQuest" />
+      <AssertEquals actual="$firstQuest.totalCount" expected="1" />
+      <AssertEquals actual="$secondQuest.totalCount" expected="1" />
+      <FindPawn first="true" result="colonist" />
+      <SnapshotPawnHealth pawn="$colonist" result="health" />
+      <CaptureLetterCursor result="start" />
+    </Arrange>
+    <Act>
+      <StepTicks ticks="1" />
+      <CaptureLetterCursor result="early" />
+      <ReadReceivedLetters after="$start" through="$early" questId="$firstQuest.questId" result="queued" />
+      <StepTicks ticks="600" />
+      <CaptureLetterCursor result="end" />
+      <ReadReceivedLetters after="$early" through="$end" questId="$firstQuest.questId"
+                           factionId="$health.factionId" result="first" />
+      <ReadReceivedLetters after="$early" through="$end" questId="$secondQuest.questId"
+                           factionId="Faction_23" result="second" />
+      <ReadReceivedLetters after="$early" through="$end" factionId="$health.factionId" result="fromFaction" />
+      <ReadReceivedLetters after="$early" through="$end" questId="$secondQuest.questId"
+                           factionId="$health.factionId" result="crossed" />
+    </Act>
+    <Assert>
+      <AssertEquals actual="$queued.count" expected="0" />
+      <AssertEquals actual="$first.count" expected="1" />
+      <AssertEquals actual="$second.count" expected="1" />
+      <AssertEquals actual="$fromFaction.count" expected="1" />
+      <AssertEquals actual="$crossed.count" expected="0" />
+    </Assert>
+  </TestCase>
+</TestPlan>

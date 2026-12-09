@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 前置：专用存档已暂停，任务 17 已登记。任务逻辑将在接下来一个 tick 中连续两次
+     送达 Quest17.N14，序位 0 的 part 在这两次分派中都会接收并正常返回。 -->
+<TestPlan version="1" observeFramePerformance="false">
+  <TestCase id="Harness.Xml.N14.QuestSignals">
+    <Arrange>
+      <BeginQuestSignals questId="17" tag="Quest17.N14" result="watch" />
+    </Arrange>
+    <Act>
+      <StepTicks ticks="1" />
+      <ReadQuestSignals cursor="$watch.cursor" result="window" />
+    </Act>
+    <Assert>
+      <AssertEquals actual="$window.count" expected="2" />
+      <SelectQuestSignal interval="$window" sequence="1" result="first" />
+      <SelectQuestSignal interval="$window" sequence="2" result="second" />
+      <AssertEquals actual="$first.route" expected="qualified" />
+      <AssertEquals actual="$second.route" expected="qualified" />
+      <AssertEquals actual="$first.gameTick" expected="$second.gameTick" />
+      <AssertEquals actual="$second.global" expected="false" />
+      <AssertEquals actual="$second.receiverStatus" expected="returned" />
+      <SelectQuestSignalPart event="$first" ordinal="0" result="firstPart" />
+      <SelectQuestSignalPart event="$second" ordinal="0" result="secondPart" />
+      <AssertEquals actual="$firstPart.partType" expected="$secondPart.partType" />
+      <AssertEquals actual="$firstPart.status" expected="returned" />
+      <AssertEquals actual="$secondPart.status" expected="returned" />
+    </Assert>
+    <Cleanup>
+      <EndQuestSignals cursor="$watch.cursor" result="closed" />
+    </Cleanup>
+  </TestCase>
+</TestPlan>

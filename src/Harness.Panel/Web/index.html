@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>RimWorld Harness · 本地控制台</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+  <aside class="sidebar" aria-label="主导航">
+    <a class="brand" href="#environment"><span class="brand-mark" aria-hidden="true">H</span><span>RimWorld<span class="brand-sub">HARNESS / 本地控制台</span></span></a>
+    <div class="nav-caption">工作空间</div>
+    <nav>
+      <a href="#environment" class="nav-link active" data-page="environment"><span class="nav-number">01</span>环境与存储<span class="nav-dot" aria-hidden="true"></span></a>
+      <a href="#profiles" class="nav-link" data-page="profiles"><span class="nav-number">02</span>配置与 MOD</a>
+      <a href="#runs" class="nav-link" data-page="runs"><span class="nav-number">03</span>运行与证据</a>
+      <a href="#plans" class="nav-link" data-page="plans"><span class="nav-number">04</span>XML 计划工作台</a>
+    </nav>
+    <div class="sidebar-divider" aria-hidden="true"></div>
+    <a href="#saveperf" class="nav-link nav-featured" data-page="saveperf"><span>存档性能检测</span></a>
+    <div class="sidebar-footer"><span class="status-light" id="connection-light"></span><span id="connection-label">正在连接本地服务</span><span class="local-label">仅限本机 · 离线可用</span></div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar"><div class="breadcrumb">控制台 <span>/</span> <strong id="current-page-label">环境与存储</strong></div><div class="topbar-actions"><span class="tag neutral" id="build-version">.NET 10</span><button type="button" class="button subtle small" id="lang-toggle" title="切换语言 / Switch Language">🌐 EN</button><button type="button" class="button subtle small" id="theme-toggle" title="切换白天/夜间模式">☀ 白天模式</button><button type="button" class="button subtle small" id="refresh-all">刷新状态 <span aria-hidden="true">↻</span></button><button type="button" class="button subtle danger-text small" id="stop-server" title="停止本地控制面板后台服务">停止服务</button></div></header>
+    <main id="main" tabindex="-1">
+      <div id="global-message" class="notice" role="status" hidden></div>
+
+      <section class="page" id="page-environment" aria-labelledby="environment-title">
+        <div class="page-heading"><div><div class="eyebrow">LOCAL ENVIRONMENT</div><h1 id="environment-title">环境与存储</h1><p>确认游戏目录 → 绑定测试数据目录 → 同步 1 号槽位。</p></div><span class="tag" id="storage-badge">读取中</span></div>
+        <article class="card onboarding-card" id="onboarding-wizard">
+          <div class="card-heading"><div><h2>首次上手引导</h2><p id="wizard-summary">正在检查本机准备进度…</p></div><div class="button-row"><button type="button" class="button secondary small" id="wizard-auto-slot">一键自动配置槽位</button><button type="button" class="button primary small" id="wizard-selftest">一键运行首次自测 ↗</button></div></div>
+          <ol class="wizard-steps" id="wizard-steps">
+            <li class="wizard-step" id="wizard-step-game"><span class="wizard-badge">1</span><div><strong>确认 RimWorld 1.7 目录</strong><p id="wizard-game-note">等待检测…</p></div></li>
+            <li class="wizard-step" id="wizard-step-storage"><span class="wizard-badge">2</span><div><strong>绑定专用数据目录</strong><p id="wizard-storage-note">等待检测…</p></div></li>
+            <li class="wizard-step" id="wizard-step-slot"><span class="wizard-badge">3</span><div><strong>同步 1 号测试槽位</strong><p id="wizard-slot-note">等待检测…</p></div></li>
+          </ol>
+        </article>
+        <div class="metrics-grid">
+          <article class="metric clickable-metric" id="metric-card-data" role="button" tabindex="0" title="点击定位到数据目录配置"><span class="metric-label">测试数据根目录</span><strong class="metric-value path-value" id="metric-data-root">—</strong><span class="metric-note" id="metric-storage-note">正在检查绑定</span><span class="metric-jump">点击前往配置 ↘</span></article>
+          <article class="metric clickable-metric" id="metric-card-slots" role="button" tabindex="0" title="点击定位到槽位数量配置"><span class="metric-label">可用测试槽</span><strong class="metric-value" id="metric-ready">— <small>/ 1</small></strong><span class="metric-note">共享游戏池</span><span class="metric-jump">点击修改槽位上限 ↘</span></article>
+          <article class="metric clickable-metric" id="metric-card-concurrency" role="button" tabindex="0" title="点击定位到并发数量配置"><span class="metric-label">试跑并发上限</span><strong class="metric-value" id="metric-concurrency">1 <small>个任务</small></strong><span class="metric-note">常驻会话同样占用名额</span><span class="metric-jump">点击修改并发上限 ↘</span></article>
+        </div>
+        <div class="two-columns environment-columns">
+          <article class="card" id="env-config-card"><div class="card-heading"><div><h2>本机目录设置</h2></div><span class="tiny-label">CONFIGURATION</span></div>
+            <form id="environment-form" class="form-stack">
+              <label>RimWorld 安装目录（只读源）
+                <div class="inline-form">
+                  <input id="rimworld-path" name="rimWorldPath" type="text" placeholder="C:\Program Files (x86)\Steam\steamapps\common\RimWorld" autocomplete="off" spellcheck="false">
+                  <button class="button secondary small" type="button" id="detect-rimworld">自动探测</button>
+                </div>
+              </label>
+              <label>Steam 创意工坊目录（Workshop / 294100）
+                <div class="inline-form">
+                  <input id="workshop-path" name="workshopPath" type="text" placeholder="自动推导，例如 C:\Program Files (x86)\Steam\steamapps\workshop\content\294100" autocomplete="off" spellcheck="false">
+                  <button class="button secondary small" type="button" id="save-preferences">记住路径</button>
+                </div>
+              </label>
+              <label>测试数据根目录
+                <div class="inline-form">
+                  <input id="data-root" name="dataRoot" type="text" placeholder="例如：C:\RimWorld-AutoTest-Data" autocomplete="off" spellcheck="false">
+                  <button class="button secondary small" type="button" id="bind-storage">绑定目录</button>
+                </div>
+              </label>
+              <div class="button-row"><button class="button primary" type="submit">保存并刷新状态</button><button class="button secondary" type="button" id="auto-setup-slot">从游戏路径自动配置槽位</button><button class="button subtle" type="button" id="inspect-source">检查游戏基线</button></div>
+            </form>
+            <div id="environment-checks" class="environment-checks" aria-label="环境依赖状态"></div>
+            <details class="details"><summary>高级：环境原始 JSON 详情</summary><pre id="environment-details" class="json-view compact">正在读取…</pre></details>
+          </article>
+          <article class="card"><div class="card-heading"><div><h2>运行保护说明</h2><p>自动隔离平时游玩的游戏和存档。</p></div></div><ul class="rules-list"><li><span class="rule-icon">01</span><div><strong>独立数据目录</strong><p>所有测试副本、临时文件与运行证据都写入你绑定的专用目录，不碰 Steam 原目录。</p></div></li><li><span class="rule-icon">02</span><div><strong>共享三个隔离槽位</strong><p>首次同步 1 号槽位即可开跑；结束后自动保存证据并核验复位。</p></div></li><li><span class="rule-icon">03</span><div><strong>异常槽位安全保护</strong><p>隔离状态的槽位保留现场，可在核实 Run ID 后通过二次确认执行强制释放。</p></div></li></ul><div id="storage-warning" class="notice warning" hidden></div></article>
+        </div>
+        <div class="section-heading"><div><h2>游戏测试池（槽位管理）</h2><p id="pool-root" class="mono muted">正在读取池路径…</p></div><button type="button" class="button secondary small" id="refresh-pool">刷新槽位</button></div>
+        <article class="card compact-card" id="pool-config-card">
+          <form id="pool-config-form" class="template-bar">
+            <label>槽位数量上限（1–16）<input id="pool-slot-count" type="number" min="1" max="16" value="1"></label>
+            <label>并发运行上限（1–槽位上限）<input id="pool-max-concurrency" type="number" min="1" max="16" value="1"></label>
+            <button type="submit" class="button secondary" id="pool-config-save">保存配置</button>
+          </form>
+        </article>
+        <div id="pool-slots" class="slot-grid" aria-live="polite"></div>
+        <details class="details"><summary>高级：池状态与本地恢复记录</summary><pre class="json-view" id="pool-details">正在读取…</pre></details>
+      </section>
+
+      <section class="page" id="page-profiles" aria-labelledby="profiles-title" hidden>
+        <div class="page-heading"><div><div class="eyebrow">PROFILE WORKBENCH</div><h1 id="profiles-title">配置与 MOD</h1><p>选一份配置并勾选需要加载的 MOD；探针与依赖声明已收进高级设置。</p></div><span class="tag neutral" id="profile-state">尚未选择</span></div>
+        <article class="card compact-card"><form id="profile-open-form" class="profile-picker"><label>选择配置（Profile）<select id="profile-select"><option value="">正在读取…</option></select></label><button class="button secondary" type="submit">打开配置</button></form>
+          <div class="profile-extra-actions"><button type="button" class="text-button" id="profile-create">新建 Profile</button><button type="button" class="text-button" id="profile-copy">复制当前 Profile</button><button type="button" class="text-button" id="profile-use">用于运行参数</button></div>
+          <details class="details"><summary>高级：指定外部 Profile 目录</summary><div class="inline-form"><input id="profile-path" type="text" placeholder="包含 Config\ModsConfig.xml 的外部目录" autocomplete="off" spellcheck="false"><button type="button" class="button secondary small" id="profile-open-external">打开外部目录</button></div></details>
+        </article>
+        <div class="profile-workbench single-focus">
+          <article class="card mod-card"><div class="card-heading"><div><h2>MOD 加载顺序</h2><p>按 packageId 从上到下加载，可直接扫描游戏目录一键勾选。</p></div><span class="count-badge" id="mod-count">0</span></div>
+            <form class="inline-form" id="mod-add-form"><label class="sr-only" for="mod-id">新增 MOD packageId</label><input id="mod-id" type="text" placeholder="输入 packageId 或展开下方扫描" autocomplete="off" spellcheck="false"><button class="button secondary" type="submit">添加</button></form>
+            <ol id="mod-list" class="mod-list"><li class="empty-state">打开 Profile 后查看 MOD 列表。</li></ol>
+            <details class="details" open><summary>扫描并一键添加已安装 MOD</summary><div class="form-stack"><button type="button" class="button secondary align-start" id="scan-mods">扫描游戏与 Workshop MOD</button><details class="details"><summary>自定义额外扫描目录</summary><div class="form-stack"><label>额外 MOD 来源（每行一个目录）<textarea id="scan-mod-sources" class="code-input" rows="3" spellcheck="false" placeholder="游戏 Mods 目录会自动扫描"></textarea></label><label>Workshop 目录（可选）<input id="scan-workshop" type="text" spellcheck="false"></label></div></details></div><div id="scan-results" class="scan-results"></div></details>
+            <details class="details"><summary>高级：批量编辑 packageId 文本</summary><label class="sr-only" for="mod-bulk">每行一个 packageId</label><textarea id="mod-bulk" class="code-input" rows="8" placeholder="每行一个 packageId" spellcheck="false"></textarea><button type="button" class="button subtle small" id="mod-apply-bulk">应用列表</button></details>
+          </article>
+          <details class="details card-details">
+            <summary>高级设置：探针策略（ProbePolicies）、无渲染白名单与前置依赖</summary>
+            <article class="card policy-card inner-card"><div class="card-heading"><div><h2>策略与依赖</h2><p>直接编辑当前 Profile 中的 XML / JSON（普通测试一般无需修改）。</p></div></div>
+              <div class="tab-list" role="tablist" aria-label="配置文件类型"><button type="button" role="tab" aria-selected="true" aria-controls="editor-probe" class="tab active" data-editor="probe">ProbePolicies</button><button type="button" role="tab" aria-selected="false" aria-controls="editor-headless" class="tab" data-editor="headless">Headless</button><button type="button" role="tab" aria-selected="false" aria-controls="editor-prerequisites" class="tab" data-editor="prerequisites">Prerequisites</button></div>
+              <div id="editor-probe" role="tabpanel" class="editor-panel"><div class="inline-form"><label class="grow">探针策略文件<select id="probe-file-select"><option value="">暂无策略文件</option></select></label><button type="button" class="button subtle small" id="probe-new">新建 XML</button><button type="button" class="button subtle danger-text small" id="probe-remove">移除</button></div><label class="sr-only" for="probe-content">探针策略 XML</label><textarea id="probe-content" class="code-input large-editor" spellcheck="false" placeholder="选择或新建探针策略文件"></textarea></div>
+              <div id="editor-headless" role="tabpanel" class="editor-panel" hidden><p class="help">HeadlessProbePolicies.json：声明无渲染模式允许使用的探针根。</p><label class="sr-only" for="headless-content">HeadlessProbePolicies JSON</label><textarea id="headless-content" class="code-input large-editor" spellcheck="false" placeholder="未声明（留空不创建文件）"></textarea></div>
+              <div id="editor-prerequisites" role="tabpanel" class="editor-panel" hidden><p class="help">Prerequisites.json：记录此配置要求的 DLC 与 MOD。</p><label class="sr-only" for="prerequisites-content">Prerequisites JSON</label><textarea id="prerequisites-content" class="code-input large-editor" spellcheck="false" placeholder="未声明（留空不创建文件）"></textarea></div>
+            </article>
+          </details>
+        </div>
+        <div class="action-bar"><div><strong id="profile-location">尚未打开配置</strong><p id="profile-edit-note">选择 Profile 后开始编辑。</p></div><div class="button-row"><button type="button" class="button secondary" id="profile-preflight" disabled>检查前置依赖</button><button type="button" class="button primary" id="profile-save" disabled>保存配置</button></div></div>
+      </section>
+
+      <section class="page" id="page-runs" aria-labelledby="runs-title" hidden>
+        <div class="page-heading"><div><div class="eyebrow">EXECUTION & EVIDENCE</div><h1 id="runs-title">运行与证据</h1></div><span class="tag neutral" id="job-count">没有活动作业</span></div>
+        <div class="quick-mode-bar" role="group" aria-label="快捷测试场景">
+          <button type="button" class="quick-mode active" data-quick-mode="selftest"><strong>快速自测</strong><span>单轮启动并验证环境可运行</span></button>
+          <button type="button" class="quick-mode" data-quick-mode="xml"><strong>运行 XML 计划</strong><span>常驻复用进程执行测试步骤</span></button>
+        </div>
+        <div class="two-columns run-columns"><article class="card"><div class="card-heading"><div><h2>启动测试</h2></div></div>
+          <form id="run-form" class="form-stack">
+            <div class="field-grid">
+              <label id="run-profile-label">MOD 配置（Profile）<input id="run-profile" type="text" value="default" list="profile-names" spellcheck="false"><datalist id="profile-names"></datalist></label>
+              <label id="case-label">C# 测试用例<input id="run-case" type="text" value="Harness.SelfTest.Basic" spellcheck="false"></label>
+            </div>
+            <div id="warm-fields" hidden>
+              <div class="field-grid">
+                <label>XML 计划文件<input id="run-plan" type="text" placeholder="可从「04 XML 计划工作台」发送" spellcheck="false"></label>
+                <label>会话名称<input id="run-session" type="text" value="default" pattern="[a-zA-Z0-9_-]{1,64}" spellcheck="false"></label>
+              </div>
+            </div>
+            <details class="details" id="run-advanced-toggle"><summary>高级设置</summary><div class="form-stack advanced-fields">
+              <div class="field-grid">
+                <label>执行入口<select id="run-kind"><option value="run-tests">单轮测试 · run-tests</option><option value="warm-session">常驻会话 · warm-session</option></select></label>
+                <label id="warm-command-label" hidden>会话命令<select id="warm-command"><option value="run">run · 运行 XML</option><option value="ensure">ensure · 启动或复用</option><option value="status">status · 查看</option><option value="reset">reset · 重置基线</option><option value="stop">stop · 停止会话</option></select></label>
+              </div>
+              <label>外部 Profile 目录（覆盖上方名称）<input id="run-profile-path" type="text" placeholder="可选" spellcheck="false"></label>
+              <div id="run-environment-row" class="field-grid"><label>环境配置<select id="run-environment"><option value="FullVanilla">FullVanilla</option><option value="LeanLocal">LeanLocal</option><option value="Preset">Preset</option></select></label><label>窗口模式<select id="run-launch-mode"><option value="">自动选择</option><option value="Headless">Headless · 无渲染</option><option value="NoWindow">NoWindow · 无窗口</option><option value="Foreground">Foreground · 前台窗口</option><option value="HiddenUI">HiddenUI · 隔离桌面</option></select></label></div>
+              <label>Preset 文件<input id="run-preset" type="text" placeholder="EnvironmentProfile=Preset 时使用" spellcheck="false"></label>
+              <label>Workshop 目录<input id="run-workshop" type="text" placeholder="可选" spellcheck="false"></label>
+              <label>MOD 来源目录（每行一个）<textarea id="run-mod-source" class="code-input" rows="3" spellcheck="false"></textarea></label>
+              <label id="tracked-path-label" hidden>跟踪路径（每行一个）<textarea id="run-tracked-path" class="code-input" rows="3" spellcheck="false"></textarea></label>
+              <div id="run-timeouts" class="field-grid"><label>启动超时（秒）<input id="run-startup-timeout" type="number" min="1" value="240"></label><label>运行超时（秒）<input id="run-timeout" type="number" min="1" value="900"></label><label>无进展超时（秒）<input id="run-no-progress" type="number" min="1" value="300"></label><label>等待池槽（秒）<input id="run-pool-wait" type="number" min="0" max="86400" value="120"></label></div>
+              <div class="checkbox-grid"><label class="checkbox"><input id="run-build" type="checkbox">私有构建 Harness</label><label class="checkbox" id="run-all-label"><input id="run-all" type="checkbox">运行全部用例</label><label class="checkbox" id="run-no-exit-label"><input id="run-no-exit" type="checkbox">完成后保留游戏</label><label class="checkbox" id="run-no-deploy-label"><input id="run-no-deploy" type="checkbox">跳过部署</label><label class="checkbox" id="run-force-restart-label" hidden><input id="run-force-restart" type="checkbox">强制重启会话</label></div>
+            </div></details>
+            <div class="button-row"><button class="button secondary" type="button" id="run-preview">预览命令</button><button class="button primary" type="submit" id="run-submit">开始测试 <span aria-hidden="true">↗</span></button></div>
+          </form>
+        </article>
+        <article class="card execution-card"><div class="card-heading"><div><h2>实时推进与日志</h2></div><span class="tag neutral" id="job-status">待命</span></div>
+          <label class="job-selector">当前作业<select id="job-select"><option value="">暂无作业</option></select></label>
+          <div class="live-progress-box" id="live-progress-box" hidden>
+            <div class="stage-strip" id="live-stage-strip" aria-label="运行阶段进度"></div>
+            <div class="telemetry-strip" id="live-telemetry-strip" hidden></div>
+            <div class="step-progress-wrap" id="live-step-wrap" hidden>
+              <div class="console-label"><span id="live-step-title">XML 步骤推进</span><span id="live-step-counter" class="muted"></span></div>
+              <ol class="live-step-list" id="live-step-list"></ol>
+            </div>
+          </div>
+          <div class="log-toolbar"><span id="job-meta" class="muted">尚未启动</span><button type="button" class="text-button danger-text" id="job-cancel" disabled>取消作业</button></div>
+          <pre id="job-log" class="log-output" tabindex="0">作业输出将在此显示。</pre>
+          <div class="help" id="job-hint"></div>
+          <details class="details"><summary>查看命令行</summary><div class="command-preview"><div class="console-label">COMMAND PREVIEW<button type="button" class="text-button" id="copy-command">复制</button></div><pre id="command-preview">填写参数后预览命令。</pre></div></details>
+        </article></div>
+        <div class="section-heading"><div><h2>运行证据</h2></div><button type="button" class="button secondary small" id="refresh-runs">刷新记录</button></div>
+        <article class="card"><div class="evidence-toolbar"><label>运行记录<select id="evidence-run"><option value="">选择一轮运行</option></select></label><label>证据文件<select id="evidence-file"><option value="">先选择运行</option></select></label><button type="button" class="button secondary" id="evidence-open">读取证据</button></div><div id="evidence-summary" class="evidence-summary"><span class="muted">选择记录后查看摘要和证据目录。</span></div><pre id="evidence-content" class="json-view evidence-view" hidden></pre></article>
+        <article class="card performance-card"><div class="card-heading"><div><h2>帧性能对比</h2></div><span class="tiny-label">FRAME PERFORMANCE</span></div><div class="performance-selectors"><label>当前结果<select id="performance-current"><option value="">选择运行</option></select></label><label>参考结果（可选）<select id="performance-baseline"><option value="">使用结果自带比较</option></select></label><button type="button" class="button secondary" id="performance-compare">查看对比</button></div><div id="performance-results" class="empty-state">选择有帧性能证据的运行记录。</div></article>
+      </section>
+
+      <section class="page" id="page-plans" aria-labelledby="plans-title" hidden>
+        <div class="page-heading"><div><div class="eyebrow">PLAN WORKBENCH</div><h1 id="plans-title">XML 计划工作台</h1><p>三步零代码搭测试：① 选模板或新建空白 → ② 左侧挑步骤、右侧像搭积木一样改参数 → ③ 保存并运行。</p></div><span class="tag neutral">离线编辑 · 一键运行</span></div>
+        <article class="card plan-template-card">
+          <div class="card-heading"><div><h2>第一步：选择起点，改完后保存运行</h2><p>可以先载入一份现成模板照着改，也可以新建一份空白计划从头搭积木。</p></div><button type="button" class="button subtle small" id="refresh-templates">刷新模板</button></div>
+          <div class="template-bar">
+            <label class="grow">模板与已保存计划<select id="plan-template-select"><option value="">正在读取模板…</option></select></label>
+            <button type="button" class="button secondary" id="plan-template-load">载入模板</button>
+            <button type="button" class="button subtle" id="plan-new-blank">新建空白计划</button>
+          </div>
+          <div class="template-save-bar">
+            <label class="grow">保存文件名<input id="plan-save-name" type="text" value="my-plan.xml" placeholder="例如：my-check.xml" autocomplete="off" spellcheck="false"></label>
+            <button type="button" class="button secondary" id="plan-save-only">仅保存计划</button>
+            <button type="button" class="button primary" id="plan-save-and-run">保存并运行 ↗</button>
+          </div>
+          <div id="plan-overview" class="plan-overview muted">先点上方「载入模板」或「新建空白计划」，下面就会出现可视化的步骤积木。</div>
+        </article>
+
+        <div class="two-columns plan-columns">
+          <article class="card">
+            <div class="card-heading"><div><h2>第二步（左）：步骤商店</h2><p>点下方常用分类或搜关键词，找到想要的动作后直接点「+ 加入计划」。</p></div><span class="tiny-label">STEP CATALOG</span></div>
+            <div class="quick-topic-bar" role="group" aria-label="常用步骤分类">
+              <button type="button" class="button subtle small" data-step-topic="小人">小人</button>
+              <button type="button" class="button subtle small" data-step-topic="Tick">推进时间</button>
+              <button type="button" class="button subtle small" data-step-topic="物品">物品</button>
+              <button type="button" class="button subtle small" data-step-topic="Assert">断言检查</button>
+              <button type="button" class="button subtle small" data-step-topic="建筑">建筑</button>
+              <button type="button" class="button subtle small" data-step-topic="界面">界面</button>
+            </div>
+            <form id="step-form" class="inline-form"><label class="sr-only" for="step-query">步骤名或关键词</label><input id="step-query" type="search" placeholder="搜中文或英文，例如：小人、WaitTicks、尸体" required spellcheck="false"><label class="sr-only" for="step-limit">最多显示条数</label><input id="step-limit" class="limit-input" type="number" min="1" max="100" value="15" title="最多显示条数"><button class="button primary" type="submit">搜索</button></form>
+            <div id="step-results" class="tool-results"><div class="empty-state">点上面的快捷分类按钮（比如「小人」「断言检查」），即可浏览所有可用步骤并一键加入右侧计划。</div></div>
+          </article>
+
+          <article class="card" id="visual-builder-panel">
+            <div class="card-heading"><div><h2>第二步（右）：我的测试步骤</h2><p>像搭积木一样查看、修改参数、调整顺序或删除步骤。</p></div><div class="button-row"><button type="button" class="button secondary small" id="builder-add-step">+ 手动加步骤</button><button type="button" class="button subtle small" id="builder-sync-from-xml">刷新视图</button></div></div>
+            <div id="visual-builder-error" class="notice warning" hidden></div>
+            <div id="visual-builder-cases" class="builder-cases"><div class="empty-state">先在上方点「载入模板」或「新建空白计划」，这里就会把所有步骤画成直观的积木卡片。</div></div>
+          </article>
+        </div>
+
+        <details class="details card-details">
+          <summary>高级设置：查看 / 手工编辑原始 XML 代码与离线校验</summary>
+          <article class="card inner-card">
+            <div class="card-heading"><div><h2>原始 XML 与静态校验</h2><p>上方积木修改会自动同步到这里；也可以直接手改 XML 并离线检查语法。</p></div><span class="tiny-label">VALIDATE</span></div>
+            <form id="validate-form" class="form-stack"><label>输入方式<select id="validate-source"><option value="xml">编辑 XML · 实时校验</option><option value="file">校验已有计划文件</option></select></label><label id="validate-path-label" hidden>计划文件路径<input id="validate-path" type="text" placeholder="选择本地 .xml 计划文件路径" autocomplete="off" spellcheck="false" disabled></label><div id="validate-xml-panel"><label>TestPlan XML<textarea id="validate-xml" class="code-input large-editor" spellcheck="false" placeholder="可从上方选择模板载入，或直接粘贴 TestPlan XML"></textarea></label><p class="help">停止输入后自动离线校验，不会启动游戏。</p></div><button class="button primary align-start" type="submit">立即校验</button></form>
+            <div id="validate-results" class="tool-results"><div class="empty-state">校验不会启动游戏。</div></div>
+          </article>
+        </details>
+      </section>
+
+      <section class="page" id="page-saveperf" aria-labelledby="saveperf-title" hidden>
+        <div class="page-heading"><div><div class="eyebrow">SAVE PERFORMANCE DIAGNOSTIC</div><h1 id="saveperf-title">存档性能检测</h1></div><span class="tag" id="sp-ready-badge">检查槽位中…</span></div>
+        <div id="sp-preflight-warning" class="notice warning" hidden></div>
+
+        <div class="two-columns run-columns">
+          <article class="card">
+            <div class="card-heading"><div><h2>检测配置</h2><p>本次运行会创建独立测试副本，不影响原存档。</p></div><button type="button" class="button subtle small" id="sp-refresh-player">重新扫描存档</button></div>
+            <form id="sp-form" class="form-stack">
+              <label>选择存档（.rws）
+                <select id="sp-save-select"><option value="">正在扫描本机 RimWorld 存档…</option></select>
+              </label>
+              <label>或手动填写存档路径
+                <input id="sp-save-path" type="text" placeholder="留空则使用上方选择或最新存档" autocomplete="off" spellcheck="false">
+              </label>
+
+              <div class="sp-mod-box">
+                <div class="card-heading">
+                  <div><h3>MOD 列表</h3><p id="sp-mod-summary" class="muted">可导入存档自带或当前启用的 MOD 列表。</p></div>
+                  <div class="button-row">
+                    <button type="button" class="button secondary small" id="sp-import-save-mods">读取存档自带 MOD 列表</button>
+                    <button type="button" class="button subtle small" id="sp-import-mods">使用当前 MOD 列表</button>
+                  </div>
+                </div>
+                <div class="sp-mod-toolbar" id="sp-mod-toolbar" hidden>
+                  <input id="sp-mod-filter" type="search" placeholder="筛选 MOD 名称…" autocomplete="off" spellcheck="false">
+                  <button type="button" class="text-button" id="sp-mod-check-all">全选</button>
+                  <button type="button" class="text-button" id="sp-mod-uncheck-extra">仅保留核心</button>
+                  <button type="button" class="button subtle small" id="sp-mod-expand">展开全部</button>
+                </div>
+                <div id="sp-mod-list" class="sp-mod-list" hidden></div>
+              </div>
+
+              <div class="sp-mode-box">
+                <label class="checkbox"><input id="sp-nowindow" type="checkbox" checked>启用 NoWindow 无窗口模式（推荐）</label>
+                <label class="checkbox"><input id="sp-deep" type="checkbox" checked>深度定位高消耗 MOD 与组件（推荐）</label>
+              </div>
+
+              <div class="button-row">
+                <button type="submit" class="button primary" id="sp-start">开始存档性能检测 ↗</button>
+              </div>
+            </form>
+          </article>
+
+          <article class="card">
+            <div class="card-heading"><div><h2>检测进度与实时状态</h2></div><span class="tag neutral" id="sp-job-status">待命</span></div>
+            <div class="live-progress-box" id="sp-live-box" hidden>
+              <div class="stage-strip" id="sp-stage-strip"></div>
+              <div class="telemetry-strip" id="sp-telemetry-strip" hidden></div>
+            </div>
+            <div class="log-toolbar"><span id="sp-job-meta" class="muted">尚未开始检测</span><button type="button" class="text-button danger-text" id="sp-job-cancel" disabled>停止本次检测</button></div>
+            <pre id="sp-job-log" class="log-output" tabindex="0">点击左侧「开始存档性能检测」后，实时进度与日志将显示在这里。</pre>
+          </article>
+        </div>
+
+        <article class="card" id="sp-report-card">
+          <div class="card-heading">
+            <div><h2>性能体检报告</h2></div>
+            <div class="button-row">
+              <label class="checkbox"><input id="sp-ignore-vanilla" type="checkbox" checked>忽略原版与 DLC 组件</label>
+              <button type="button" class="button secondary small" id="sp-copy-md" disabled>复制 Markdown 报告</button>
+            </div>
+          </div>
+          <div class="evidence-toolbar">
+            <label>历史体检记录<select id="sp-history-select"><option value="">选择一次存档体检记录</option></select></label>
+            <label>对比参考（可选）<select id="sp-compare-select"><option value="">不对比</option></select></label>
+            <button type="button" class="button secondary" id="sp-load-report">查看 / 对比报告</button>
+          </div>
+          <div id="sp-compare-box" class="sp-compare-box" hidden></div>
+          <div id="sp-report-body"><div class="empty-state">完成一次检测或在上方选择一条历史体检记录即可查看报告。</div></div>
+        </article>
+      </section>
+      <footer class="page-footer"><span>RimWorld AutoTest Harness</span><span>本机操作 · 证据可追溯</span></footer>
+    </main>
+  </div>
+  <dialog id="text-dialog"><form method="dialog" id="text-dialog-form"><h2 id="text-dialog-title">新建策略文件</h2><label id="text-dialog-label">文件名<input id="text-dialog-input" type="text" required autocomplete="off" spellcheck="false"></label><div class="button-row dialog-actions"><button type="button" class="button secondary" id="text-dialog-cancel">取消</button><button type="submit" class="button primary">确定</button></div></form></dialog>
+</body>
+</html>

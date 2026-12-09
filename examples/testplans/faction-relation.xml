@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 暂停的有向关系夹具。Faction_1 为玩家，Faction_2 与 Faction_3 同名同 Def。
+     两侧故意保留不同的已知好感，用于辨认读取方向。其他存档需替换实例 ID 和期望读数。 -->
+<TestPlan version="1" observeFramePerformance="false">
+  <TestCase id="Harness.Xml.N11.FactionRelation">
+    <Act>
+      <ReadFactionRelation fromId="Faction_1" toId="Faction_2" result="playerToFirst" />
+      <ReadFactionRelation fromId="$playerToFirst.toId" toId="$playerToFirst.fromId" result="firstToPlayer" />
+      <ReadFactionRelation fromId="$playerToFirst.fromId" toId="Faction_3" result="playerToSecond" />
+      <ReadFactionRelation fromId="$playerToSecond.fromId" toId="$playerToSecond.toId" result="unaffected" />
+    </Act>
+    <Assert>
+      <AssertEquals actual="$firstToPlayer.gameId" expected="$playerToFirst.gameId" />
+      <AssertEquals actual="$playerToSecond.gameId" expected="$playerToFirst.gameId" />
+      <AssertEquals actual="$playerToFirst.kind" expected="Neutral" />
+      <AssertEquals actual="$playerToFirst.goodwill" expected="60" />
+      <AssertEquals actual="$firstToPlayer.goodwill" expected="57" />
+      <AssertEquals actual="$playerToSecond.kind" expected="Hostile" />
+      <AssertEquals actual="$playerToSecond.goodwill" expected="-85" />
+      <AssertSnapshotDomain before="$playerToSecond" after="$unaffected" />
+      <AssertEquals actual="$unaffected.kind" expected="$playerToSecond.kind" />
+      <AssertEquals actual="$unaffected.goodwill" expected="$playerToSecond.goodwill" />
+    </Assert>
+  </TestCase>
+</TestPlan>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 夹具前提：游戏已暂停。Stonecutting 已积累 100 至 200 个科研点，尚未完成，当前已改选 Smithing。 -->
+<TestPlan version="1" observeFramePerformance="false">
+  <TestCase id="Harness.Xml.N07.Research">
+    <Arrange>
+      <ReadLoadedDef defType="ResearchProjectDef" defName="Stonecutting" result="project" />
+      <AssertEquals actual="$project.status" expected="found" />
+    </Arrange>
+    <Act>
+      <ReadResearch projectDef="$project.defName" result="before" />
+      <ReadResearch projectDef="$project.defName" expectedGameId="$before.gameId" result="repeat" />
+    </Act>
+    <Assert>
+      <AssertSnapshotDomain before="$before" after="$repeat" />
+      <AssertEquals actual="$repeat.projectDef" expected="$project.defName" />
+      <AssertFalse value="$repeat.isCurrent" />
+      <AssertTrue value="$repeat.recorded" />
+      <AssertFalse value="$repeat.finished" />
+      <AssertEquals actual="$repeat.unit" expected="researchPoints" />
+      <AssertNumberInRange actual="$before.progress" min="100" max="200" />
+      <AssertNumberInRange actual="$repeat.progress" min="$before.progress" max="$before.progress" />
+    </Assert>
+  </TestCase>
+</TestPlan>

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../Version.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>RimWorldAutoTestHarness.PlanTools</AssemblyName>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <!-- 注册规格携带执行器委托，链接其依赖闭包以保证校验与 CLI 使用同一份源码；不包含 CLI、计划运行器或监视器。 -->
+  <ItemGroup>
+    <Compile Include="../Harness.Controller/Bridge/**/*.cs;../Harness.Controller/RuntimeAgent/**/*.cs;../Harness.Controller/Semantics/**/*.cs;../Harness.Controller/TestPlans/**/*.cs"
+             Exclude="../Harness.Controller/TestPlans/TestPlanRunner.cs;../Harness.Controller/TestPlans/TestPlanResult.cs;../Harness.Controller/TestPlans/TestPlanFramePerformance.cs;../Harness.Controller/TestPlans/TestPlanFramePerformanceComparison.cs"
+             LinkBase="Shared" />
+    <EmbeddedResource Include="../../examples/testplans/*.xml"
+                      Exclude="../../examples/testplans/intentional-fail.xml;../../examples/testplans/read-probe-invalid-*.xml"
+                      LogicalName="HarnessExamples/examples/testplans/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

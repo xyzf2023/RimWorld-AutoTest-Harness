@@ -1,0 +1,122 @@
+# 首次部署与初始化配置指南（AI 代理专用）
+
+> **适用范围**：仅用于新电脑或首次从零部署 RimWorld AutoTest Harness。  
+> 若环境已完成初始化，日常编写与运行测试请直接阅读 [代理操作手册](AGENT_GUIDE.md)，**不要同时加载两份文档以免污染上下文**。
+
+---
+
+## 第一步（强制）：开始前先向用户询问 4 项配置
+
+在运行任何构建、绑定或同步命令之前，**必须先向用户一次性确认以下 4 项配置，禁止自行猜测或跳过**：
+
+1. **RimWorld 1.7 Steam 安装目录**（可先只读检查常见路径如 `C:\Program Files (x86)\Steam\steamapps\common\RimWorld`、`D:\steam\steamapps\common\RimWorld`、`D:\SteamLibrary\steamapps\common\RimWorld`，把找到的路径报给用户确认）。
+2. **专用测试数据根目录（`DataRoot`）**：询问用户希望把游戏池、临时文件和运行证据放在哪个**空目录**（例如 `C:\RimWorld-AutoTest-Data`；不能与源码仓库或 Steam 游戏目录重叠）。
+3. **游戏池槽位数量上限（`SlotCount`）**：范围 `1–16`，**默认 `1`**（每个槽位会复制一份独立游戏本体，需预留对应磁盘空间）。
+4. **最大并发任务数（`MaxConcurrency`）**：范围 `1–槽位上限`，**默认 `1`**（并发大于 1 会同时运行多个 RimWorld 进程，请提醒用户确认内存与磁盘空间充足）。
+
+*(提示：如果用户只说“按默认来”，槽位上限取 `1`、并发上限取 `1`，但前两项路径仍须得到用户确认。)*
+
+---
+
+## 第二步：检查前置软件
+
+向用户确认已安装：
+- Windows 10 / 11（日常使用兼容系统自带 PowerShell 5.1；仅跑 `tests/` 离线回归需要 PowerShell 7.4+ 即 `pwsh`）；
+- .NET 10 SDK（若公开版已自带预编译产物，运行期仅需 .NET 10 运行时；重新编译时 `.NET Framework 4.7.2` 引用包会由 SDK 自动还原，无需手动安装）；
+- 正版 RimWorld 1.7 与对应 Harmony（位于 Steam Workshop 或用户指定路径）。
+
+---
+
+## 第三步：按顺序执行 5 步部署（每步均须核对结果）
+
+以下命令均从仓库根目录运行，请将尖括号占位符替换为用户确认的实际值：
+
+### 1. 核对游戏版本（若缺少预编译产物则全量构建）
+
+- 若仓库已自带完整预编译产物（`bin/controller/`、`bin/nonactivatinglauncher/`、`bin/offlinehook/`、`bin/panel/` 与 `mod/RimWorldAutoTestHarness/1.7/Assemblies/RimWorldAutoTestHarness.dll` 均存在）且与当前 RimWorld 1.7 版本兼容，可直接跳过 `build.bat` 进入第 2 步；
+- 若缺少上述产物、修改了源码或游戏更新后不兼容，则先运行全量构建：
+
+```powershell
+$env:RIMWORLD_DIR = '<用户确认的 RimWorld 目录>'
+Get-Content -LiteralPath (Join-Path $env:RIMWORLD_DIR 'Version.txt') -ErrorAction Stop
+.\build.bat --no-pause
+if ($LASTEXITCODE -ne 0) { throw "Harness 构建失败，退出码 $LASTEXITCODE" }
+```
+
+- **通过标准**：退出码 `0`，输出 `Harness build succeeded.`（跳过构建时确认三处产物均存在即可）。
+
+### 2. 绑定专用测试数据目录
+
+```powershell
+$ErrorActionPreference = 'Stop'
+.\launcher\configure-storage.ps1 -DataRoot '<用户确认的空数据目录>'
+```
+
+- **通过标准**：命令无报错，输出 `运行目录` 与 `本地摘要`。
+
+### 3. 设置槽位上限与并发上限
+
+```powershell
+$ErrorActionPreference = 'Stop'
+.\launcher\game-pool.ps1 -Action Configure -SlotCount <用户确认的槽位数> -MaxConcurrency <用户确认的并发数>
+```
+
+- **通过标准**：返回 JSON 中 `Capacity` 与 `TrialConcurrencyLimit` 与用户配置一致。
+
+### 4. 同步 1 号测试槽位
+
+```powershell
+$ErrorActionPreference = 'Stop'
+.\launcher\game-pool.ps1 -Action Sync -SlotNumber 1 -RimWorldPath $env:RIMWORLD_DIR
+.\launcher\game-pool.ps1 -Action Status
+```
+
+- **通过标准**：槽位 1 的 `Status` 为 `Ready`。*(若用户后续需要启用 3 号及更多槽位，须先在 1 号或 2 号槽完成一次正常自测与复位后再同步。)*
+
+### 5. 运行首次自测并核对 4 项通过标准
+
+```powershell
+.\launcher\run-tests.ps1 -Profile default -Case 'Harness.SelfTest.Basic' -RimWorldPath $env:RIMWORLD_DIR
+if ($LASTEXITCODE -ne 0) { throw "首次自测未通过，退出码 $LASTEXITCODE" }
+.\launcher\game-pool.ps1 -Action Status
+```
+
+- **必须同时满足以下 4 项才可向用户汇报部署成功**：
+  1. 启动命令退出码为 `0`；
+  2. 运行目录的 `RunComplete.json` 中 `completed = true`；
+  3. 运行目录的 `Result.json` 中 `Harness.SelfTest.Basic` 的 `status = PASS`；
+  4. 结束后 `game-pool.ps1 -Action Status` 显示槽位恢复为 `Ready`。
+
+---
+
+## 部署完成后
+
+向用户汇报：
+- 已绑定的数据目录、槽位上限与并发上限；
+- 首次自测结果与运行目录路径；
+- 提示用户：以后日常使用可以直接双击根目录 `start-panel.bat` 打开图形控制台，或让 AI 代理阅读 [代理操作手册](AGENT_GUIDE.md) 执行日常测试。
+
+---
+
+## 第四步（推荐必问）：主动引导配置 MCP Server
+
+首次自测通过后，**必须主动检查当前 AI 客户端是否支持 MCP（如 Claude Desktop、Cursor、Codex、DeepSeek Harness、Antigravity 等），并主动询问用户是否由你直接写入以下 MCP 配置**（将路径替换为本机实际位置）：
+
+```json
+{
+  "mcpServers": {
+    "rimworld-harness": {
+      "command": "<仓库绝对路径>\\bin\\mcp\\RimWorldAutoTestHarness.Mcp.exe",
+      "args": ["--repo", "<仓库绝对路径>"],
+      "env": {
+        "RIMWORLD_DIR": "<用户确认的 RimWorld 目录>"
+      }
+    }
+  }
+}
+```
+
+- 接入并生效后，日常查步骤、校验 XML、探测存档 MOD、启动测试、长轮询等待与读取证据**一律优先调用 16 个 `harness_*` MCP 工具**，比手敲 PowerShell 更稳、更省上下文；
+- 若客户端不支持 MCP 或用户暂不接入，再回退到 [代理操作手册](AGENT_GUIDE.md) 中的命令行入口。
+
+详细说明见 [MCP 服务文档](MCP_SERVER.md)。

@@ -1,0 +1,44 @@
+# Build output
+bin/.build-cache/
+bin/.build-staging/
+bin/panel-release*/
+bin/mcp-release*/
+bin/**/*.pdb
+obj/
+*.user
+*.suo
+*.userprefs
+
+# Local RimWorld paths / machine-specific settings
+Directory.Build.props
+*.local.props
+
+# Harness runtime artifacts
+runs/
+profiles/*/*
+!profiles/*/Config/
+profiles/*/Config/*
+!profiles/*/Config/ModsConfig.xml
+!profiles/*/Prerequisites.json
+!profiles/*/ProbePolicies/
+profiles/*/ProbePolicies/*
+!profiles/*/ProbePolicies/*.xml
+!profiles/*/HeadlessProbePolicies.json
+
+
+# Deployed binaries
+mod/RimWorldAutoTestHarness/*/Assemblies/*.pdb
+
+# IDE & local agent tools
+.vs/
+.idea/
+.vscode/
+.opencode/
+opencode.json
+TestResults/
+*.log
+*.tmp
+
+# OS
+Thumbs.db
+.DS_Store

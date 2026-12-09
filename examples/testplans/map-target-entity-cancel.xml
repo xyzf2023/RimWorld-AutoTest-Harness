@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  有渲染的英文测试会话，启用 Royalty。当前地图唯一的 Colonist 可以使用 Skip 灵能，
+  自身可被选取且无遮挡。其他语言将 Skip 改为该命令的实际显示标签。
+-->
+<TestPlan version="1" observeFramePerformance="false">
+  <TestCase id="Harness.Xml.E08.MapTargetEntityThenCancel">
+    <Arrange>
+      <Pause value="true" />
+      <FindPawn pawnKindDefName="Colonist" result="target" />
+      <SnapshotPawn pawn="$target.pawnId" result="beforePawn" />
+      <SnapshotTargeterState result="idle" />
+      <AssertFalse value="$idle.anyTargeting" />
+      <FindGizmo pawn="$target" label="Skip" result="skip" />
+      <AssertTrue value="$skip.enabled" />
+      <InvokeGizmo pawn="$target" gizmo="$skip.id" />
+      <SnapshotTargeterState result="first" />
+      <AssertEquals actual="$first.owner" expected="map" />
+    </Arrange>
+    <Act>
+      <ClickMapTargetCell mapId="$first.mapId" sessionId="$first.sessionId"
+                          entityId="$target.pawnId" result="hit" />
+      <AssertTrue value="$hit.accepted" />
+      <AssertEquals actual="$hit.bridge.actualEntityId" expected="$target.pawnId" />
+      <AssertTrue value="$hit.continuesTargeting" />
+      <CancelCurrentTargeter mapId="$first.mapId" sessionId="$hit.afterSessionId" result="cancel" />
+    </Act>
+    <Assert>
+      <AssertTrue value="$cancel.changed" />
+      <SnapshotTargeterState result="after" />
+      <AssertFalse value="$after.anyTargeting" />
+      <AssertPawnPosition pawn="$target.pawnId" x="$beforePawn.position.x" z="$beforePawn.position.z" />
+    </Assert>
+  </TestCase>
+</TestPlan>

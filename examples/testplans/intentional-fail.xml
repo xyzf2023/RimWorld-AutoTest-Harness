@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TestPlan version="1">
+  <TestCase id="Harness.Xml.IntentionalFail">
+    <Arrange>
+      <EnsureGameReady />
+      <Pause value="true" />
+      <FindPawn result="pawn" first="true" />
+      <FindWalkableCell nearPawn="$pawn" minDistance="5" maxDistance="10" result="target" />
+      <Draft pawn="$pawn" value="true" />
+    </Arrange>
+
+    <Act>
+      <MovePawn pawn="$pawn" x="$target.x" z="$target.z" result="move" />
+    </Act>
+
+    <Assert>
+      <AssertTrue value="$move.reached" />
+      <AssertPawnPosition pawn="$pawn" x="0" z="0" />
+      <AssertNoErrorLog />
+    </Assert>
+
+    <Cleanup>
+      <Draft pawn="$pawn" value="false" />
+    </Cleanup>
+  </TestCase>
+</TestPlan>

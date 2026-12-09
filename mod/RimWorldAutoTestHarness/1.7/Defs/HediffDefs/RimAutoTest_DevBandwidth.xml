@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <HediffDef MayRequire="Ludeon.RimWorld.Biotech">
+    <defName>RimAutoTest_DevBandwidth</defName>
+    <label>DEV：带宽</label>
+    <description>用于测试的带宽增益：机械师带宽 +200，控制组 +5。此状态本身不会使殖民者成为机械师。</description>
+    <hediffClass>Hediff</hediffClass>
+    <isBad>false</isBad>
+    <initialSeverity>1</initialSeverity>
+    <duplicationAllowed>false</duplicationAllowed>
+    <stages>
+      <li>
+        <statOffsets>
+          <MechBandwidth>200</MechBandwidth>
+          <MechControlGroups>5</MechControlGroups>
+        </statOffsets>
+      </li>
+    </stages>
+  </HediffDef>
+</Defs>

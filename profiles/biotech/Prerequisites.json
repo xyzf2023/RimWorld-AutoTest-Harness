@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "profile": "biotech",
+  "prerequisites": [
+    {
+      "prerequisiteType": "official_dlc",
+      "id": "ludeon.rimworld.biotech",
+      "displayName": "Biotech",
+      "requiredBy": "机械师、机械体监管及测试带宽预设"
+    }
+  ]
+}

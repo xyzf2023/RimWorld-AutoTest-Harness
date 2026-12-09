@@ -1,0 +1,12 @@
+{
+  "solution": {
+    "path": "../RimWorldAutoTestHarness.sln",
+    "projects": [
+      "src\\Harness.Core\\Harness.Core.csproj",
+      "src\\Harness.Controller\\Harness.Controller.csproj",
+      "src\\Harness.PlanTools\\Harness.PlanTools.csproj",
+      "tools\\NonActivatingProcessLauncher\\NonActivatingProcessLauncher.csproj",
+      "tools\\OfflineStartupHook\\OfflineStartupHook.csproj"
+    ]
+  }
+}

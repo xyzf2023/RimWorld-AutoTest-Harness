@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<DeveloperActionPolicy id="Core" version="1">
+  <!--
+    Intentionally deny-all. Developer actions are powerful setup mutations.
+    A Test Pack must add an explicit exact-path allowlist policy before any
+    developer action can be executed. Read-only discovery requires no policy.
+  -->
+</DeveloperActionPolicy>

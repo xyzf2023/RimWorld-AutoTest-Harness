@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  输入为已暂停的 Core 测试局，包含地图 Map_1。世界目标满足 SolarFlare 的首次触发条件，
+  强制触发关闭。原版队列对世界登记了两条 SolarFlare，均在下一 tick 首次到期，重试期均为 1 tick。
+  Map_1 上该 Def 的队列为空。两个 tick 内没有其他来源改变事件条件。
+-->
+<TestPlan version="1" observeFramePerformance="false">
+  <TestCase id="Harness.Xml.N04.QueuedIncidents">
+    <Arrange>
+      <EnsureGameReady />
+      <Pause value="true" />
+      <ReadQueuedIncidents target="world" incidentDef="SolarFlare" result="before" />
+      <ReadQueuedIncidents target="Map_1" incidentDef="SolarFlare" result="map" />
+      <AssertQueuedIncidents actual="$map" expectedCount="0" />
+      <AssertQueuedIncidents actual="$before" due="false" triedToFire="false" retryDurationTicks="1" expectedCount="2" />
+    </Arrange>
+    <Act>
+      <StepTicks ticks="1" />
+      <ReadQueuedIncidents target="world" incidentDef="SolarFlare" result="first" />
+      <StepTicks ticks="1" />
+      <ReadQueuedIncidents target="world" incidentDef="SolarFlare" result="expired" />
+    </Act>
+    <Assert>
+      <AssertQueuedIncidentOutcome before="$before" after="$first" outcome="attempted" wasRetry="false" expectedCount="2" />
+      <AssertQueuedIncidentOutcome before="$before" after="$first" outcome="successfullyConsumed" expectedCount="1" />
+      <AssertQueuedIncidentOutcome before="$before" after="$first" outcome="retainedForRetry" expectedCount="1" result="retained" />
+      <AssertQueuedIncidents actual="$first" triedToFire="true" due="true" expectedCount="1" />
+      <AssertQueuedIncidentOutcome before="$first" after="$expired" outcome="expiredRemoved" instanceFrom="$retained" expectedCount="1" />
+      <AssertQueuedIncidentOutcome before="$first" after="$expired" outcome="attempted" expectedCount="0" />
+      <AssertQueuedIncidentOutcome before="$first" after="$expired" outcome="successfullyConsumed" expectedCount="0" />
+      <AssertQueuedIncidents actual="$expired" expectedCount="0" />
+    </Assert>
+  </TestCase>
+</TestPlan>

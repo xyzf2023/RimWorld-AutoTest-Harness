@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 夹具前提：Map_17 已暂停。以 (20,20) 为中心、半径 2 的有效储区刚放入两堆钢（3 和 7）。
+     本图没有其他计入资源栏的钢；缓存原有 Steel=0，期间没有刷新，接下来 204 tick 内两堆保持原状。 -->
+<TestPlan version="1" observeFramePerformance="false">
+  <TestCase id="Harness.Xml.N15.CountedResource">
+    <Arrange>
+      <SnapshotScene scope="map" category="item" mapId="Map_17" centerX="20" centerZ="20" radius="2" result="stacks" />
+      <ReadCountedResource mapId="$stacks.mapId" thingDef="Steel" result="before" />
+      <AssertEquals actual="$stacks.truncated" expected="false" />
+      <AssertEquals actual="$stacks.countsByDef.Steel" expected="2" />
+      <AssertEquals actual="$before.state" expected="recorded" />
+      <AssertEquals actual="$before.count" expected="0" />
+    </Arrange>
+    <Act>
+      <StepTicks ticks="204" />
+      <ReadCountedResource mapId="$before.mapId" thingDef="$before.thingDef" result="after" />
+    </Act>
+    <Assert>
+      <AssertSnapshotDomain before="$before" after="$after" />
+      <AssertEquals actual="$after.state" expected="recorded" />
+      <AssertEquals actual="$after.count" expected="10" />
+    </Assert>
+  </TestCase>
+</TestPlan>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 有渲染会话，已打开接收世界对象的单段目标器。将 entityId 换为预设中尚未生成地图的任务站点 ID。 -->
+<TestPlan version="1" observeFramePerformance="false">
+  <TestCase id="Harness.Xml.E09.WorldObjectWithoutMap">
+    <Arrange>
+      <SnapshotScene scope="world" category="world_object" entityId="WorldObject_123" result="site" />
+      <AssertEquals actual="$site.totalCount" expected="1" />
+      <AssertEquals actual="$site.firstEntity.mapId" expected="null" />
+      <AssertFalse value="$site.firstEntity.destroyed" />
+      <SnapshotTargeterState result="active" />
+      <AssertEquals actual="$active.owner" expected="world" />
+    </Arrange>
+    <Act>
+      <ClickWorldTarget sessionId="$active.sessionId" worldObjectId="$site.firstEntity.entityId" result="hit" />
+    </Act>
+    <Assert>
+      <AssertTrue value="$hit.accepted" />
+      <AssertEquals actual="$hit.worldObjectId" expected="$site.firstEntity.entityId" />
+      <AssertEquals actual="$hit.afterOwner" expected="none" />
+    </Assert>
+  </TestCase>
+</TestPlan>

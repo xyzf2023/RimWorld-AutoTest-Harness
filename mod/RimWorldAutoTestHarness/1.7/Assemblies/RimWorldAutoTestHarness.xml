@@ -1,0 +1,1799 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>RimWorldAutoTestHarness</name>
+    </assembly>
+    <members>
+        <member name="T:RimWorldAutoTestHarness.Bootstrap.HarnessGameComponent">
+            <summary>承载 Harness 生命周期的游戏组件，由原版自动创建；公开游戏实例身份供 C# 用例关联证据。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Bootstrap.HarnessGameComponent.GameInstanceId">
+            <summary>当前组件所属游戏实例的稳定身份标识。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Bootstrap.HarnessGameComponent.#ctor(Verse.Game)">
+            <summary>将组件绑定到指定游戏实例，供原版反射构造调用。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Bootstrap.HarnessGameComponent.StartedNewGame">
+            <summary>在新游戏完成开局后初始化 Harness；预设尚未完成时等待预设回调。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Bootstrap.HarnessGameComponent.LoadedGame">
+            <summary>记录读档见证并恢复本轮 Harness 运行上下文。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Bootstrap.HarnessGameComponent.ExposeData">
+            <summary>存取预设身份与本次保存操作戳。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Bootstrap.HarnessGameComponent.GameComponentUpdate">
+            <summary>逐帧推进运行代理、测试用例和受控退出。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Bootstrap.LeanLocalDebugRuntimeBaselineComponent">
+            <summary>
+            LeanLocal is a Harness-owned test environment. Normalize the vanilla
+            developer switches as soon as the GameComponent is constructed and verify
+            them again when a game is started or loaded. FullVanilla is untouched.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Cases.AutoTestCaseBase">
+            <summary>提供默认空阶段的测试用例基类，第三方只需重写需要的阶段。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.AutoTestCaseBase.Id">
+            <inheritdoc/>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.AutoTestCaseBase.DisplayName">
+            <inheritdoc/>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.AutoTestCaseBase.Category">
+            <inheritdoc/>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.AutoTestCaseBase.TimeoutSeconds">
+            <summary>用例的真实时间上限，默认 60 秒。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.AutoTestCaseBase.Arrange(RimWorldAutoTestHarness.Cases.AutoTestCaseContext)">
+            <summary>准备测试环境，默认不执行操作。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.AutoTestCaseBase.Act(RimWorldAutoTestHarness.Cases.AutoTestCaseContext)">
+            <summary>执行受测行为，默认不执行操作。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.AutoTestCaseBase.Assert(RimWorldAutoTestHarness.Cases.AutoTestCaseContext)">
+            <summary>检查受测结果，默认不执行断言。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.AutoTestCaseBase.Cleanup(RimWorldAutoTestHarness.Cases.AutoTestCaseContext)">
+            <summary>释放用例资源，默认不执行操作。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Cases.AutoTestCaseContext">
+            <summary>当前用例的游戏上下文、等待调度和清理入口，由 Harness 创建并传入各阶段。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.AutoTestCaseContext.Request">
+            <summary>本轮已验证的请求；用例应只读取，避免改变其他用例的执行配置。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.AutoTestCaseContext.RunId">
+            <summary>当前测试轮次的唯一标识。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.AutoTestCaseContext.CaseId">
+            <summary>当前用例的唯一标识。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.AutoTestCaseContext.OutputDirectory">
+            <summary>本轮结果及阶段回执的输出目录。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.AutoTestCaseContext.Game">
+            <summary>当前加载的游戏实例。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.AutoTestCaseContext.CurrentMap">
+            <summary>游戏当前选中的地图。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.AutoTestCaseContext.CurrentGameTick">
+            <summary>当前游戏 tick；计时管理器不存在时返回零。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.AutoTestCaseContext.CurrentFrame">
+            <summary>Harness 调度器的当前帧序号。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.AutoTestCaseContext.RealtimeSeconds">
+            <summary>单调时钟的秒数，用于计算持续时间，不表示日历时间。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.AutoTestCaseContext.WaitTicks(System.Int32)">
+            <summary>等待指定的非负游戏 tick 数；游戏暂停时不会推进。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.AutoTestCaseContext.WaitFrames(System.Int64)">
+            <summary>等待指定的非负调度帧数。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.AutoTestCaseContext.WaitRealtime(System.Double)">
+            <summary>等待指定的非负真实时间，单位为秒。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.AutoTestCaseContext.WaitUntil(System.Func{System.Boolean},System.Double,System.String)">
+            <summary>等待条件满足；超时上限使用真实时间秒数，必须大于零。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.AutoTestCaseContext.RegisterCleanup(System.Action)">
+            <summary>登记用例结束时执行的清理操作，按登记顺序的逆序执行。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.AutoTestCaseContext.AttachStageReceipt(System.String)">
+            <summary>将本轮目录内已存在的具名 JSON 回执关联到用例结果，禁止目录路径。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.AutoTestCaseContext.Skip(System.String)">
+            <summary>立即结束当前阶段并将用例记为跳过，随后仍执行清理。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.AutoTestCaseContext.Unsupported(System.String)">
+            <summary>立即结束当前阶段并声明当前环境不支持该用例，随后仍执行清理。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Cases.AutoTestCaseResult">
+            <summary>单个用例的结果协议模型，保留阶段、原始失败与阶段回执。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.AutoTestCaseResult.CaseId">
+            <summary>用例的唯一标识。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.AutoTestCaseResult.DisplayName">
+            <summary>用例的显示名称。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.AutoTestCaseResult.Category">
+            <summary>用例的分类。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.AutoTestCaseResult.Status">
+            <summary>用例终态，取自 AutoTestStatus 的枚举名称。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.AutoTestCaseResult.Stage">
+            <summary>产生结果的执行阶段；没有阶段信息时为空。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.AutoTestCaseResult.ErrorKind">
+            <summary>错误分类；没有额外错误分类时为空。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.AutoTestCaseResult.Message">
+            <summary>结果说明或失败原因。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.AutoTestCaseResult.Exception">
+            <summary>异常的完整文本，包含调用堆栈；没有异常时为空。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.AutoTestCaseResult.DurationMilliseconds">
+            <summary>用例执行耗时，单位为毫秒。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.AutoTestCaseResult.PrimaryFailure">
+            <summary>清理失败覆盖终态前保存的原始失败结果。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.AutoTestCaseResult.StageReceipts">
+            <summary>按实际发生顺序关联的本轮 JSON 阶段回执文件名。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.AutoTestCaseResult.Create(System.String,System.String,System.String,RimWorldAutoTestHarness.Cases.AutoTestStatus,System.String,System.Exception,System.String,System.String)">
+            <summary>按用例身份、终态和错误信息创建结果，不自行计算执行耗时。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Cases.AutoTestStatus">
+            <summary>写入用例结果的终态；枚举名称与结果协议中的状态字符串一致。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Cases.AutoTestStatus.PASS">
+            <summary>所有阶段及清理均已通过。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Cases.AutoTestStatus.FAIL">
+            <summary>用例断言未满足。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Cases.AutoTestStatus.ERROR">
+            <summary>执行、等待或清理发生错误。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Cases.AutoTestStatus.SKIP">
+            <summary>用例主动声明跳过。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Cases.AutoTestStatus.UNSUPPORTED">
+            <summary>当前环境不支持执行该用例。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Cases.IAutoTestCase">
+            <summary>第三方测试用例的发现与执行契约；实现类须提供公开的无参构造函数。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.IAutoTestCase.Id">
+            <summary>用例的唯一标识；发现时按不区分大小写的方式检查重复。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.IAutoTestCase.DisplayName">
+            <summary>写入结果文件的用例显示名称。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.IAutoTestCase.Category">
+            <summary>写入结果文件的用例分类。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.IAutoTestCase.TimeoutSeconds">
+            <summary>用例允许执行的最长真实时间，单位为秒，必须大于零。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.IAutoTestCase.Arrange(RimWorldAutoTestHarness.Cases.AutoTestCaseContext)">
+            <summary>准备测试环境；枚举产生的等待对象由 Harness 调度。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.IAutoTestCase.Act(RimWorldAutoTestHarness.Cases.AutoTestCaseContext)">
+            <summary>执行受测行为；枚举产生的等待对象由 Harness 调度。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.IAutoTestCase.Assert(RimWorldAutoTestHarness.Cases.AutoTestCaseContext)">
+            <summary>检查可观察结果；断言失败应抛出 <see cref="T:RimWorldAutoTestHarness.Cases.TestAssertionException"/>。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.IAutoTestCase.Cleanup(RimWorldAutoTestHarness.Cases.AutoTestCaseContext)">
+            <summary>释放用例资源；此前阶段失败时仍由 Harness 尝试执行。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Cases.IExplicitOnlyAutoTestCase">
+            <summary>标记仅能按用例标识显式执行的用例；全选模式会排除这些用例。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Cases.PlayerHomeWealth">
+            <summary>单个玩家家园的财富样本。</summary>
+            <param name="MapId">所属地图的稳定标识。</param>
+            <param name="Wealth">该家园地图的财富值。</param>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.PlayerHomeWealth.#ctor(System.String,System.Double)">
+            <summary>单个玩家家园的财富样本。</summary>
+            <param name="MapId">所属地图的稳定标识。</param>
+            <param name="Wealth">该家园地图的财富值。</param>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerHomeWealth.MapId">
+            <summary>所属地图的稳定标识。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerHomeWealth.Wealth">
+            <summary>该家园地图的财富值。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Cases.PlayerWealthSnapshot">
+            <summary>玩家总财富及逐家园明细的同次采样结果。</summary>
+            <param name="TicksGame">采样时的游戏 tick。</param>
+            <param name="PlayerWealth">原版汇总的玩家总财富。</param>
+            <param name="ForcedRecount">是否在采样前强制重计家园财富。</param>
+            <param name="Maps">逐家园地图的财富明细。</param>
+            <param name="MapId">所属地图的稳定标识。</param>
+            <param name="MapWealth">指定地图的财富；未指定地图时为空。</param>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.PlayerWealthSnapshot.#ctor(System.Int32,System.Double,System.Boolean,RimWorldAutoTestHarness.Cases.PlayerHomeWealth[],System.String,System.Nullable{System.Double})">
+            <summary>玩家总财富及逐家园明细的同次采样结果。</summary>
+            <param name="TicksGame">采样时的游戏 tick。</param>
+            <param name="PlayerWealth">原版汇总的玩家总财富。</param>
+            <param name="ForcedRecount">是否在采样前强制重计家园财富。</param>
+            <param name="Maps">逐家园地图的财富明细。</param>
+            <param name="MapId">所属地图的稳定标识。</param>
+            <param name="MapWealth">指定地图的财富；未指定地图时为空。</param>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthSnapshot.TicksGame">
+            <summary>采样时的游戏 tick。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthSnapshot.PlayerWealth">
+            <summary>原版汇总的玩家总财富。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthSnapshot.ForcedRecount">
+            <summary>是否在采样前强制重计家园财富。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthSnapshot.Maps">
+            <summary>逐家园地图的财富明细。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthSnapshot.MapId">
+            <summary>所属地图的稳定标识。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthSnapshot.MapWealth">
+            <summary>指定地图的财富；未指定地图时为空。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthSnapshot.Success">
+            <summary>表示采样或移除已成功完成。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Cases.PlayerWealthStack">
+            <summary>测试拥有的物资堆叠及其位置。</summary>
+            <param name="ThingId">物品实例的稳定标识。</param>
+            <param name="X">地图格子的横坐标。</param>
+            <param name="Z">地图格子的纵坐标。</param>
+            <param name="StackCount">堆叠数量。</param>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.PlayerWealthStack.#ctor(System.String,System.Int32,System.Int32,System.Int32)">
+            <summary>测试拥有的物资堆叠及其位置。</summary>
+            <param name="ThingId">物品实例的稳定标识。</param>
+            <param name="X">地图格子的横坐标。</param>
+            <param name="Z">地图格子的纵坐标。</param>
+            <param name="StackCount">堆叠数量。</param>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthStack.ThingId">
+            <summary>物品实例的稳定标识。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthStack.X">
+            <summary>地图格子的横坐标。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthStack.Z">
+            <summary>地图格子的纵坐标。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthStack.StackCount">
+            <summary>堆叠数量。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Cases.PlayerWealthFixtureResult">
+            <summary>将玩家总财富布置到目标区间的结果，保留最接近目标的尝试证据。</summary>
+            <param name="FixtureId">测试资源布置的唯一标识，用于精确移除。</param>
+            <param name="MapId">所属地图的稳定标识。</param>
+            <param name="DefName">使用的 Def 名称。</param>
+            <param name="MinWealth">玩家总财富目标闭区间的下限。</param>
+            <param name="MaxWealth">玩家总财富目标闭区间的上限。</param>
+            <param name="Before">操作前的财富快照。</param>
+            <param name="After">操作后的财富快照。</param>
+            <param name="ClosestQuantity">搜索过程中最接近目标区间的物资数量。</param>
+            <param name="ClosestWealth">搜索过程中最接近目标区间的玩家财富。</param>
+            <param name="ClosestTargetDelta">最接近目标值到目标闭区间的有符号距离。</param>
+            <param name="Stacks">本次布置拥有的物资堆叠。</param>
+            <param name="Error">失败原因；成功时为空。</param>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.PlayerWealthFixtureResult.#ctor(System.String,System.String,System.String,System.Double,System.Double,RimWorldAutoTestHarness.Cases.PlayerWealthSnapshot,RimWorldAutoTestHarness.Cases.PlayerWealthSnapshot,System.Int64,System.Double,System.Double,RimWorldAutoTestHarness.Cases.PlayerWealthStack[],System.String)">
+            <summary>将玩家总财富布置到目标区间的结果，保留最接近目标的尝试证据。</summary>
+            <param name="FixtureId">测试资源布置的唯一标识，用于精确移除。</param>
+            <param name="MapId">所属地图的稳定标识。</param>
+            <param name="DefName">使用的 Def 名称。</param>
+            <param name="MinWealth">玩家总财富目标闭区间的下限。</param>
+            <param name="MaxWealth">玩家总财富目标闭区间的上限。</param>
+            <param name="Before">操作前的财富快照。</param>
+            <param name="After">操作后的财富快照。</param>
+            <param name="ClosestQuantity">搜索过程中最接近目标区间的物资数量。</param>
+            <param name="ClosestWealth">搜索过程中最接近目标区间的玩家财富。</param>
+            <param name="ClosestTargetDelta">最接近目标值到目标闭区间的有符号距离。</param>
+            <param name="Stacks">本次布置拥有的物资堆叠。</param>
+            <param name="Error">失败原因；成功时为空。</param>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthFixtureResult.FixtureId">
+            <summary>测试资源布置的唯一标识，用于精确移除。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthFixtureResult.MapId">
+            <summary>所属地图的稳定标识。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthFixtureResult.DefName">
+            <summary>使用的 Def 名称。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthFixtureResult.MinWealth">
+            <summary>玩家总财富目标闭区间的下限。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthFixtureResult.MaxWealth">
+            <summary>玩家总财富目标闭区间的上限。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthFixtureResult.Before">
+            <summary>操作前的财富快照。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthFixtureResult.After">
+            <summary>操作后的财富快照。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthFixtureResult.ClosestQuantity">
+            <summary>搜索过程中最接近目标区间的物资数量。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthFixtureResult.ClosestWealth">
+            <summary>搜索过程中最接近目标区间的玩家财富。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthFixtureResult.ClosestTargetDelta">
+            <summary>最接近目标值到目标闭区间的有符号距离。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthFixtureResult.Stacks">
+            <summary>本次布置拥有的物资堆叠。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthFixtureResult.Error">
+            <summary>失败原因；成功时为空。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthFixtureResult.Success">
+            <summary>布置是否成功，成功时没有错误说明。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthFixtureResult.WealthDelta">
+            <summary>操作后减去操作前的玩家总财富差值。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthFixtureResult.TargetDelta">
+            <summary>操作后财富到目标闭区间的有符号距离，区间内为零。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Cases.PlayerWealthRemovalResult">
+            <summary>移除测试财富物资后的结果。</summary>
+            <param name="FixtureId">测试资源布置的唯一标识，用于精确移除。</param>
+            <param name="MapId">所属地图的稳定标识。</param>
+            <param name="DefName">使用的 Def 名称。</param>
+            <param name="RemovedStacks">本次实际移除的测试物资堆叠。</param>
+            <param name="Before">操作前的财富快照。</param>
+            <param name="After">操作后的财富快照。</param>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.PlayerWealthRemovalResult.#ctor(System.String,System.String,System.String,RimWorldAutoTestHarness.Cases.PlayerWealthStack[],RimWorldAutoTestHarness.Cases.PlayerWealthSnapshot,RimWorldAutoTestHarness.Cases.PlayerWealthSnapshot)">
+            <summary>移除测试财富物资后的结果。</summary>
+            <param name="FixtureId">测试资源布置的唯一标识，用于精确移除。</param>
+            <param name="MapId">所属地图的稳定标识。</param>
+            <param name="DefName">使用的 Def 名称。</param>
+            <param name="RemovedStacks">本次实际移除的测试物资堆叠。</param>
+            <param name="Before">操作前的财富快照。</param>
+            <param name="After">操作后的财富快照。</param>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthRemovalResult.FixtureId">
+            <summary>测试资源布置的唯一标识，用于精确移除。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthRemovalResult.MapId">
+            <summary>所属地图的稳定标识。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthRemovalResult.DefName">
+            <summary>使用的 Def 名称。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthRemovalResult.RemovedStacks">
+            <summary>本次实际移除的测试物资堆叠。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthRemovalResult.Before">
+            <summary>操作前的财富快照。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthRemovalResult.After">
+            <summary>操作后的财富快照。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthRemovalResult.Success">
+            <summary>表示采样或移除已成功完成。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Cases.PlayerWealthRemovalResult.WealthDelta">
+            <summary>操作后减去操作前的玩家总财富差值。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Cases.PlayerWealthFixture">
+            <summary>在游戏主线程查询原版玩家财富，或用测试拥有的物资布置财富边界。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.PlayerWealthFixture.Read(System.Boolean,System.String)">
+            <summary>读取已加载家园的原版财富，不推进游戏时间。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.PlayerWealthFixture.Arrange(System.String,System.String,System.Double,System.Double,System.Int32,System.Int32,System.Int32,System.Int32,RimWorldAutoTestHarness.Cases.AutoTestCaseContext,System.Threading.CancellationToken)">
+            <summary>在显式指定的家园矩形内添加物资，使玩家总财富进入闭区间。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.PlayerWealthFixture.Remove(System.String)">
+            <summary>撤回当前游戏内仍保持原位置和数量的同一批造景物品。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Cases.TestAssert">
+            <summary>测试断言工具；未满足条件时抛出 TestAssertionException，由 Harness 记为断言失败。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.TestAssert.True(System.Boolean,System.String)">
+            <summary>断言条件为真。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.TestAssert.False(System.Boolean,System.String)">
+            <summary>断言条件为假。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.TestAssert.Equal``1(``0,``0,System.String)">
+            <summary>使用类型的默认相等比较器断言实际值等于期望值。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.TestAssert.NotEqual``1(``0,``0,System.String)">
+            <summary>使用类型的默认相等比较器断言实际值不等于指定值。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.TestAssert.Null(System.Object,System.String)">
+            <summary>断言实际对象为空。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.TestAssert.NotNull(System.Object,System.String)">
+            <summary>断言实际对象不为空。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.TestAssert.Same(System.Object,System.Object,System.String)">
+            <summary>断言两个对象引用相同。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.TestAssert.NotSame(System.Object,System.Object,System.String)">
+            <summary>断言两个对象引用不同。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.TestAssert.Fail(System.String)">
+            <summary>无条件报告断言失败。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Cases.TestAssertionException">
+            <summary>表示用例断言未满足；与普通执行异常分别记录。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.TestAssertionException.#ctor(System.String)">
+            <summary>使用指定的失败说明创建断言异常。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Cases.TestYield">
+            <summary>由 Harness 调度的等待对象；通过用例上下文的等待方法创建。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Cases.TestYield.BeginCore(System.Int32,System.Int64,System.Double)">
+            <summary>首次调度等待对象时记录游戏 tick、帧序号和单调时钟秒数。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Results.RunResult">
+            <summary>整轮测试的结果协议模型，包含中止状态、汇总和逐用例结果。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Results.RunResult.ProtocolVersion">
+            <summary>结果协议版本号。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Results.RunResult.RunId">
+            <summary>本轮测试的唯一标识。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Results.RunResult.StartedAtUtc">
+            <summary>本轮开始时间的 UTC 字符串。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Results.RunResult.FinishedAtUtc">
+            <summary>本轮结束时间的 UTC 字符串。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Results.RunResult.Aborted">
+            <summary>是否因请求或运行错误而中止整轮执行。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Results.RunResult.AbortReason">
+            <summary>整轮中止原因；未中止时可为空。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Results.RunResult.Summary">
+            <summary>各用例终态的数量汇总。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Results.RunResult.Cases">
+            <summary>按执行顺序保存的逐用例结果。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Results.RunSummary">
+            <summary>本轮用例数量及各终态的数量汇总。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Results.RunSummary.Total">
+            <summary>已记入本轮结果的用例总数。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Results.RunSummary.Pass">
+            <summary>通过的用例数。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Results.RunSummary.Fail">
+            <summary>断言失败的用例数。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Results.RunSummary.Error">
+            <summary>执行或清理错误的用例数。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Results.RunSummary.Skip">
+            <summary>跳过的用例数。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Results.RunSummary.Unsupported">
+            <summary>当前环境不支持的用例数。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperActionCommand">
+            <summary>
+            Agent command implementations for the Generic DeveloperAction Engine.
+            All entry points run on the RimWorld main thread through the Runtime
+            Agent dispatcher. Search and get are pure read-only graph discovery;
+            execute is the only mutation and is fail-closed on identity,
+            availability, Map Context and target provenance.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecutionKind">
+            <summary>从原版开发者动作节点及其子节点计算的执行类别；用于标识和执行权限检查。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecutionKind.Direct">
+            <summary>直接调用动作委托，不要求玩家目标。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecutionKind.PawnTarget">
+            <summary>动作需要一个角色目标。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecutionKind.MapTarget">
+            <summary>动作需要地图格子目标。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecutionKind.BrowseOnly">
+            <summary>仅用于浏览子动作的目录节点。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecutionKind.WorldTarget">
+            <summary>需要世界目标的动作，当前执行接口不支持。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecutionKind.Unsupported">
+            <summary>不受当前执行接口支持的动作类别。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperActionIdentity">
+            <summary>根据动作路径、原版动作类型和执行类别生成并解析稳定标识。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperActionIdentity.VersionPrefix">
+            <summary>动作标识的协议版本前缀。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperActionIdentity.MaxPathLength">
+            <summary>动作完整路径的最大字符数。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperActionIdentity.MaxActionIdLength">
+            <summary>动作标识的最大字符数。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperActionIdentity.Compute(System.String,System.String,RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecutionKind)">
+            <summary>将动作路径、原版动作类型和执行类别组合为带摘要的版本化标识。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperActionIdentity.TryParse(System.String,System.String@,System.String@,System.String@)">
+            <summary>解析动作标识中的执行类别、原版动作类型与路径；执行前仍须重新核验摘要和节点。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperActionPolicy">
+            <summary>基于当前原版节点判断执行类别、目标类型及支持范围。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperResolveResult">
+            <summary>开发者动作路径或标识的重新解析结果。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperResolveResult.Success">
+            <summary>本次解析或执行是否成功。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperResolveResult.ErrorCode">
+            <summary>机器可读的拒绝或错误代码。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperResolveResult.Message">
+            <summary>失败原因或结果的说明文本。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperResolveResult.Node">
+            <summary>本次查找得到的原版动作节点；不可缓存为后续执行授权。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperResolveResult.Path">
+            <summary>原版动作节点的完整路径。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperResolveResult.Kind">
+            <summary>从实际节点计算的执行类别。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperSearchEntry">
+            <summary>开发者动作搜索中的一个候选节点及匹配分数。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperSearchEntry.Node">
+            <summary>本次查找得到的原版动作节点；不可缓存为后续执行授权。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperSearchEntry.Path">
+            <summary>原版动作节点的完整路径。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperSearchEntry.Label">
+            <summary>原版动作节点的显示标签。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperSearchEntry.Category">
+            <summary>动作所属的原版分类。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperSearchEntry.ActionType">
+            <summary>原版动作类型名称。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperSearchEntry.Kind">
+            <summary>从实际节点计算的执行类别。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperSearchEntry.Score">
+            <summary>候选动作与查询的匹配分数。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperSearchResult">
+            <summary>有数量上限的开发者动作搜索结果。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperSearchResult.Matches">
+            <summary>按匹配分数和路径排序的候选动作。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperSearchResult.MatchCount">
+            <summary>搜索过程中符合条件的候选总数。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperSearchResult.Truncated">
+            <summary>候选列表是否因数量或遍历上限而截断。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperSearchResult.ErrorCode">
+            <summary>机器可读的拒绝或错误代码。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperSearchResult.Message">
+            <summary>失败原因或结果的说明文本。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecuteOutcome">
+            <summary>开发者动作执行结果，记录目标身份、委托调用和临时目标恢复证据。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecuteOutcome.Success">
+            <summary>本次解析或执行是否成功。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecuteOutcome.ErrorCode">
+            <summary>机器可读的拒绝或错误代码。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecuteOutcome.Message">
+            <summary>失败原因或结果的说明文本。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecuteOutcome.Tainted">
+            <summary>执行是否使测试环境进入必须恢复的污染状态。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecuteOutcome.ActionId">
+            <summary>本次请求的稳定动作标识。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecuteOutcome.Path">
+            <summary>原版动作节点的完整路径。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecuteOutcome.Kind">
+            <summary>从实际节点计算的执行类别。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecuteOutcome.DelegateInvoked">
+            <summary>是否已开始调用原版动作委托。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecuteOutcome.DelegateReturned">
+            <summary>原版动作委托是否正常返回。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecuteOutcome.MutationScope">
+            <summary>本次动作允许修改的状态范围。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecuteOutcome.ContextValidated">
+            <summary>执行前是否已验证地图上下文。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecuteOutcome.OverrideRestored">
+            <summary>临时鼠标目标覆盖是否已执行恢复。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecuteOutcome.OverrideRestoreVerified">
+            <summary>是否已核实临时鼠标目标覆盖恢复正确。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecuteOutcome.TargetKind">
+            <summary>本次动作使用的目标类别。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecuteOutcome.PawnId">
+            <summary>角色目标的稳定标识。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecuteOutcome.ThingId">
+            <summary>物体目标的稳定标识。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecuteOutcome.Cell">
+            <summary>地图格子目标；无格子目标时为空。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecuteOutcome.MapId">
+            <summary>动作所属地图的稳定标识。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecuteOutcome.GameEpochId">
+            <summary>动作所属游戏世代的标识。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecuteOutcome.EnvironmentId">
+            <summary>一次性测试环境的标识。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecuteOutcome.ContextLeaseId">
+            <summary>地图上下文租约的标识。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecuteOutcome.RunId">
+            <summary>调用方提供的测试轮次标识。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecuteOutcome.CaseId">
+            <summary>调用方提供的用例标识。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecuteOutcome.AttemptId">
+            <summary>调用方提供的尝试标识。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperActionService">
+            <summary>在游戏主线程搜索、重新解析并执行原版开发者动作；调用方须保证主线程上下文。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperActionService.DefaultSearchLimit">
+            <summary>默认最多返回的搜索候选数。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperActionService.MaxSearchLimit">
+            <summary>允许返回的搜索候选数上限。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperActionService.MaxQueryLength">
+            <summary>搜索关键字的最大字符数。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperActionService.MaxTraversalNodes">
+            <summary>单次搜索最多访问的节点数。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperActionService.MaxDepth">
+            <summary>动作图搜索的最大深度。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperActionService.MaxChildrenPreview">
+            <summary>动作子节点预览的最大数量。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperActionService.DevModeEnabled">
+            <summary>当前是否已启用 RimWorld 开发者模式。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperActionService.EnsureGraph">
+            <summary>通过原版入口确保开发者动作节点图已经初始化。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperActionService.ResolveByPath(System.String)">
+            <summary>按完整路径重新查找节点；任何路径片段不存在或存在歧义时拒绝。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperActionService.ResolveByActionId(System.String)">
+            <summary>解析标识、重新查找节点并重新计算标识，拒绝过期或不匹配的动作。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperActionService.Search(System.String,System.Int32,System.Boolean,System.String)">
+            <summary>在有界节点图中搜索动作，按匹配分数和路径确定顺序。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperActionService.CheckAvailability(LudeonTK.DebugActionNode,RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperExecutionKind,System.String@)">
+            <summary>检查动作当前是否可用；返回失败时同时给出拒绝原因。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperActionService.Execute(System.String,System.String,System.String,System.String,System.String,System.String,System.Nullable{System.Int32},System.Nullable{System.Int32},System.String,System.String,System.String,System.String,System.Boolean)">
+            <summary>重新核验动作、目标与地图上下文后调用原版委托，并验证临时目标覆盖已恢复。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperTargetOverride">
+            <summary>
+            Minimal bounded MapTarget cell override (B7B architecture §F). A single
+            fixed-member Harmony prefix on Verse.UI.MouseCell() makes ToolMap
+            delegates observe the exact target cell during one synchronous main
+            thread invocation. No input virtualization, no persistent pointer, no
+            camera/event/selector patching. The stack must be exactly restored and
+            verified after every invocation; a failure to prove exact restore is a
+            fatal runtime taint condition.
+            </summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperTargetOverride.TryReadActiveCell(Verse.IntVec3@)">
+            <summary>
+            Prefix entry point used by the Harmony patch. Returns true to let
+            the original MouseCell() run (stack empty = pure passthrough),
+            false with the pushed cell when an override is active.
+            </summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperTargetOverride.PopAndVerify(System.Int32)">
+            <summary>
+            Pops the exact token and PROVES the exact restore: the entry must
+            be the current top of the stack and the same frame the push
+            happened in. The test-only injection (ForceFailRestore) still
+            removes the entry to avoid further contamination but reports that
+            the exact restore could not be proven.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.Developer.HarnessDeveloperTargetOverridePatch">
+            <summary>
+            Single fixed-member patch: Verse.UI.MouseCell(). When the Harness
+            override stack is empty the prefix is a pure passthrough (never alters
+            real mouse input); while one bounded override is active the exact
+            IntVec3 target cell is returned. Installed by the existing
+            HarnessHarmonyBootstrap PatchAll.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.Environment.HarnessPocketMapCommand">
+            <summary>
+            Agent command implementations for Harness-owned disposable test
+            environments (pocket maps) and the fresh game epoch. All entry points
+            run on the RimWorld main thread through the Runtime Agent dispatcher.
+            </summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Environment.HarnessPocketMapCommand.Status(RimWorldAutoTestHarness.Runtime.RuntimeAgent.AgentRequest)">
+            <summary>
+            PURE READ-ONLY observation. Never mutates game state: no stale
+            discard happens here. Use environment.discard_stale for cleanup.
+            </summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Environment.HarnessPocketMapCommand.DiscardStale(RimWorldAutoTestHarness.Runtime.RuntimeAgent.AgentRequest)">
+            <summary>
+            Explicit mutation: discards stale/abandoned Harness environments for
+            the current session/run/case/attempt lease. FAILS CLOSED whenever any
+            environment that should be cleaned up still exists after the
+            reconcile (VerifiedAbsent is only ever true when every candidate was
+            authoritatively confirmed gone).
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.Environment.HarnessMapContextCommand">
+            <summary>
+            Agent command implementations for the Harness-owned Map Context lease
+            (Harness pocket maps only). activation and restore are mutations and are
+            gated by the central taint fail-closed rule; map_context_status is a
+            pure read-only diagnostic that stays available while tainted.
+            </summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Environment.HarnessMapContextCommand.MapContextStatus(RimWorldAutoTestHarness.Runtime.RuntimeAgent.AgentRequest)">
+            <summary>
+            PURE READ-ONLY diagnostic. Never restores, reconciles or destroys.
+            Bounded response: the current active context descriptor (or null) and
+            optionally one queried lease's terminal descriptor. Always available,
+            including after the runtime has been tainted.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.Environment.HarnessGameEpochState">
+            <summary>
+            Harness-owned, Game-scoped sentinel component. RimWorld instantiates one
+            instance per Game via reflection in Game.FillComponents. Each epoch
+            bumps the process-wide epoch number and sentinel value first, so the
+            freshly created component captures identity that is provably different
+            from the previous Game's component.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.Environment.HarnessGameEpochService">
+            <summary>
+            Disposable Test Game / Fresh Game Epoch. Replaces Current.Game and the
+            World through the same vanilla API sequence the quick-test bootstrap
+            uses, so the resulting test game is vanilla-compatible, lightweight and
+            automation-ready. Runs synchronously on the main thread; no save files
+            are produced.
+            </summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.Environment.HarnessGameEpochService.IsTainted">
+            <summary>
+            True when a destructive Fresh Game replacement failed midway: the
+            old Current.Game can no longer be trusted and the only recovery is a
+            Fresh Process. Ordinary test commands must fail closed afterwards.
+            </summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Environment.HarnessGameEpochService.EnsurePlayerSettlement">
+            <summary>
+            The Harness minimal scenario has no ScenPart_PlayerFaction, so the
+            vanilla InitNewGame would find no player settlement and generate the
+            starting map with a null parent (invalid planet tile). Create the
+            player settlement the same way ScenPart_PlayerFaction.PreMapGenerate
+            does: identical vanilla API usage, no business logic.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.Environment.HarnessMapContextLease">
+            <summary>
+            Single active map-context lease. Carries the full ownership provenance
+            used to verify every later restore. SessionId is the internal ownership
+            identity and must never be exposed raw in responses or evidence.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.Environment.HarnessMapContextActiveException">
+            <summary>
+            Thrown when a Harness-owned pocket map currently in use by an active map
+            context lease is about to be destroyed through an unauthorized path.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.Environment.HarnessMapContextService">
+             <summary>
+             Process-internal, main-thread Map Context ownership service. Owns the
+             current-map switch for Harness-owned pocket maps: activating a lease
+             switches CurrentMap to the pocket map through the real vanilla
+             <c>Current.Game.CurrentMap</c> setter, and restoring returns to the exact
+             recorded previous map with independent verification. First version
+             supports exactly one active lease and explicitly rejects nested
+             activation. No stack semantics.
+            
+             The service never resolves a lease across Game epochs, never switches to
+             an arbitrary map, and never reads or writes currentMapIndex directly.
+             </summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Environment.HarnessMapContextService.Activate(System.String,System.String,System.String,System.String,System.String,System.String)">
+            <summary>
+            Activates the map context of a Harness-owned pocket map. Main thread
+            only. Fails closed before any mutation on: tainted runtime, existing
+            active lease, missing/invalid previous map, non-Harness / wrong-epoch
+            / wrong-identity target, or a target that is already the CurrentMap.
+            The environment's run/case/attempt provenance is taken from the
+            registered pocket map record, never from re-submitted caller metadata
+            (conflicting metadata fails closed).
+            </summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Environment.HarnessMapContextService.Restore(System.String,System.String,System.String,System.String,System.Boolean)">
+            <summary>
+            Restores a map context lease. Re-verifies lease ownership through the
+            stored provenance (session, environment, map, epoch). Deterministic
+            fail-closed outcomes: unknown lease, ownership mismatch, conflicting
+            re-submitted metadata, double restore, old-epoch invalidated lease.
+            Any recovery-invariant break (unknown CurrentMap, activated map no
+            longer a current Harness environment, missing previous map, restore
+            mutation/verification failure) taints the runtime and fails closed.
+            </summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Environment.HarnessMapContextService.ReconcileStale(System.String,System.String,System.String,System.String)">
+            <summary>
+            Recovery-path reconcile aligned with the B6 stale run/case/attempt
+            semantics. Active leases not owned by the current run/case/attempt
+            lease are stale: current-epoch stale leases are exact-restored when
+            safe, old-epoch leases are invalidated without cross-epoch restore.
+            Any lease that cannot be proven safely recovered taints the runtime
+            and makes the result unsafe: the caller must fail closed and must
+            NOT continue destroying pocket maps that depend on such a context.
+            </summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Environment.HarnessMapContextService.MarkAllActiveInvalidatedByGameEpoch">
+            <summary>
+            Fresh Game interaction hook. Called at the START of a Game epoch
+            replacement, before the old Current.Game is dropped: every active
+            (or activating) lease is invalidated and must never attempt a
+            cross-epoch restore. The old previous map dies with the old Game.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.Environment.HarnessPlayerSemanticCommand">
+            <summary>
+            Minimal generic player-semantic probes that prove a Harness pocket map
+            can carry real pawn/UI-facing vanilla semantics. Everything runs on the
+            RimWorld main thread through the Runtime Agent dispatcher; only public
+            vanilla APIs are used (GenSpawn, FloatMenuMakerMap.ChoicesAtFor,
+            Pawn.GetGizmos, Selector). No target-MOD logic.
+            </summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Environment.HarnessPlayerSemanticCommand.EnsurePawn(RimWorldAutoTestHarness.Runtime.RuntimeAgent.AgentRequest)">
+            <summary>
+            在夹具临时地图直接生成角色，默认机型为 Colonist，返回稳定 Pawn ID。
+            </summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Environment.HarnessPlayerSemanticCommand.FloatMenuProbe(RimWorldAutoTestHarness.Runtime.RuntimeAgent.AgentRequest)">
+            <summary>
+            Real vanilla FloatMenu data source probe. 1.6 generates the map
+            float menu from the CURRENT map and the click position, so the
+            probe temporarily makes the Harness environment the current map
+            (the same state a player would be in while interacting with it),
+            asks the real UI generator for the right-click options of a target
+            pawn, and restores the previous current map afterwards.
+            </summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Environment.HarnessPlayerSemanticCommand.PawnGizmos(RimWorldAutoTestHarness.Runtime.RuntimeAgent.AgentRequest)">
+            <summary>
+            Real vanilla selection + gizmo probe: selects the pawn through the
+            real Selector and reads Pawn.GetGizmos() (the same source the UI
+            gizmo grid renders). When environmentId is given, the pocket map
+            becomes the current map during the probe (restored afterwards).
+            </summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Environment.HarnessPlayerSemanticCommand.WindowProbe(RimWorldAutoTestHarness.Runtime.RuntimeAgent.AgentRequest)">
+            <summary>
+            Generic vanilla WindowStack probe (real WindowStack semantics, no
+            target-MOD logic). Modes:
+            - "list": returns the current WindowStack count and window type names.
+            - "open_message_box": opens a vanilla Dialog_MessageBox (generic),
+              tracked by the Harness so it can be closed again.
+            - "close_harness": closes every window the Harness opened.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.Environment.HarnessPocketMapService">
+            <summary>
+            Harness-owned disposable pocket map registry and lifecycle. All methods
+            must be called on the RimWorld main thread. A pocket map created here is
+            identified by the custom WorldObjectDef/MapGeneratorDef so that stale
+            maps left by interrupted sessions can be discovered after a process
+            restart. Destruction of a Harness pocket map is the final cleanup
+            authority for everything contained in it.
+            </summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Environment.HarnessPocketMapService.ReconcileStale(System.String,System.String,System.String,System.String,System.Boolean,System.Collections.Generic.List{RimWorldAutoTestHarness.Runtime.Environment.HarnessOwnedPocketMap}@,System.Collections.Generic.List{RimWorldAutoTestHarness.Runtime.Environment.HarnessOwnedPocketMap}@)">
+            <summary>
+            Explicit mutation: reconciles stale/abandoned Harness pocket maps
+            against the current session/run/case/attempt identity. Handles:
+            - abandoned Active records (older lease, older epoch, other
+              session),
+            - records explicitly marked Stale (cleanup not yet complete: retried
+              here, never skipped),
+            - unregistered Harness pocket map parents (interrupted process).
+            Stale is a "cleanup pending" state, not a terminal success state.
+            Every current-epoch cleanup is authoritatively re-checked before a
+            record may become terminal; anything still alive is reported through
+            remainingRecords so the caller can fail closed instead of faking
+            success.
+            </summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Environment.HarnessPocketMapService.CurrentGameEpochId">
+            <summary>
+            Current Game epoch id (HarnessGameEpochState sentinel), or null when
+            the sentinel component has not been initialized yet.
+            </summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Environment.HarnessPocketMapService.BelongsToCurrentEpoch(RimWorldAutoTestHarness.Runtime.Environment.HarnessOwnedPocketMap)">
+            <summary>
+            True when the record belongs to the current Game epoch. A record from
+            an older epoch refers to a map that was discarded with that Game.
+            </summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Environment.HarnessPocketMapService.MarkAllActiveDiscardedByGameEpoch">
+            <summary>
+            Marks every Active pocket map as discarded by the Game epoch
+            replacement. Called at the START of a fresh epoch, before the old
+            Current.Game is dropped: the maps themselves vanish with the old
+            Game, so records must never be resolved or reused afterwards.
+            </summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Environment.HarnessPocketMapService.DestroyPocketMap(System.String,System.Boolean,System.Boolean@,System.Boolean@)">
+            <summary>
+            Destroys the pocket map of a Harness environment. HARD SAFETY: when
+            the record belongs to an older Game epoch, its map was discarded
+            with that Game — the current Game must never be searched by the old
+            (reused) MapId. In that case the record is confirmed terminal
+            (DisposedByGameDiscard) and no map operation happens.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.Environment.PawnFixtureHediff">
+            <summary>准备角色时应用的健康状态定义；拒绝 JSON 中未知的字段。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.Environment.PawnFixtureHediff.DefName">
+            <summary>要应用的 Hediff Def 名称。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.Environment.PawnFixtureHediff.BodyPartIndex">
+            <summary>身体部位在 BodyDef 中的索引；空值表示全身。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.Environment.PawnFixtureHediff.Severity">
+            <summary>指定的严重度；空值沿用 Hediff 的初始值。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.Environment.PawnFixtureResult">
+            <summary>角色测试资源的操作结果，携带身份、生命周期位置与健康证据。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.Environment.PawnFixtureResult.Success">
+            <summary>操作是否成功。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.Environment.PawnFixtureResult.Error">
+            <summary>结构化错误；成功时为空。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.Environment.PawnFixtureResult.PawnId">
+            <summary>角色实例的稳定标识。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.Environment.PawnFixtureResult.PawnKindDefName">
+            <summary>角色种类的 Def 名称。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.Environment.PawnFixtureResult.MapId">
+            <summary>测试资源所属地图的标识。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.Environment.PawnFixtureResult.TargetMapId">
+            <summary>角色预定进入的地图标识。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.Environment.PawnFixtureResult.FactionId">
+            <summary>派系实例的稳定标识。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.Environment.PawnFixtureResult.FactionDefName">
+            <summary>派系类型的 Def 名称。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.Environment.PawnFixtureResult.HostileToPlayer">
+            <summary>派系是否敌对玩家；无法确定时为空。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.Environment.PawnFixtureResult.LordId">
+            <summary>角色所属领主组标识；无领主组时为空。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.Environment.PawnFixtureResult.LordJobType">
+            <summary>领主组任务的类型名称。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.Environment.PawnFixtureResult.Phase">
+            <summary>测试角色资源的生命周期阶段。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.Environment.PawnFixtureResult.Tick">
+            <summary>本次描述的游戏 tick。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.Environment.PawnFixtureResult.PreparedTick">
+            <summary>角色准备完成时的游戏 tick。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.Environment.PawnFixtureResult.ArrivalTick">
+            <summary>角色进入地图时的游戏 tick。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.Environment.PawnFixtureResult.LastMapTick">
+            <summary>最后一次确认角色位于地图中的游戏 tick。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.Environment.PawnFixtureResult.Position">
+            <summary>角色当前或最后确认的格子坐标。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.Environment.PawnFixtureResult.Health">
+            <summary>角色的健康快照；无法读取时为空。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.Environment.PawnFixtureError">
+            <summary>角色准备、入图或移除操作的结构化错误。</summary>
+            <param name="Code">机器可读的错误代码。</param>
+            <param name="Message">错误原因的说明文本。</param>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Environment.PawnFixtureError.#ctor(System.String,System.String)">
+            <summary>角色准备、入图或移除操作的结构化错误。</summary>
+            <param name="Code">机器可读的错误代码。</param>
+            <param name="Message">错误原因的说明文本。</param>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.Environment.PawnFixtureError.Code">
+            <summary>机器可读的错误代码。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.Environment.PawnFixtureError.Message">
+            <summary>错误原因的说明文本。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.Environment.PawnFixturePosition">
+            <summary>角色在地图中的格子坐标。</summary>
+            <param name="X">地图格子的横坐标。</param>
+            <param name="Z">地图格子的纵坐标。</param>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Environment.PawnFixturePosition.#ctor(System.Int32,System.Int32)">
+            <summary>角色在地图中的格子坐标。</summary>
+            <param name="X">地图格子的横坐标。</param>
+            <param name="Z">地图格子的纵坐标。</param>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.Environment.PawnFixturePosition.X">
+            <summary>地图格子的横坐标。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.Environment.PawnFixturePosition.Z">
+            <summary>地图格子的纵坐标。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.Environment.PawnFixture">
+            <summary>在游戏主线程管理测试拥有的角色；准备、入图和移除操作要求游戏暂停。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Environment.PawnFixture.Prepare(System.String,System.String,System.String,System.String,System.Boolean,RimWorldAutoTestHarness.Runtime.Environment.PawnFixtureHediff[],System.Nullable{System.Int32},System.Nullable{System.Int32})">
+            <summary>创建暂停状态下待入图的角色，并验证指定派系、角色种类和健康状态。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Environment.PawnFixture.Spawn(System.String,System.String,System.String,System.String,System.Nullable{System.Int32},System.Nullable{System.Int32})">
+            <summary>将已准备的角色放入指定地图，可加入指定的领主组。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Environment.PawnFixture.Read(System.String,System.String)">
+            <summary>读取测试拥有角色的当前生命周期和健康状态。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.Environment.PawnFixture.Remove(System.String,System.String)">
+            <summary>移除测试拥有的角色，并返回移除阶段及角色身份。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.HarnessRequest">
+            <summary>用例上下文公开的运行请求模型；字段名同时构成 TestRequest.json 协议。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.HarnessRequest.CurrentProtocolVersion">
+            <summary>当前支持的请求协议版本号。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.HarnessRequest.EnvironmentFullVanilla">
+            <summary>完整原版开局环境的配置名称。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.HarnessRequest.EnvironmentLeanLocal">
+            <summary>精简本地开局环境的配置名称。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.HarnessRequest.EnvironmentPreset">
+            <summary>显式预设开局环境的配置名称。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Runtime.HarnessRequest.PresetSnapshotName">
+            <summary>请求目录内预设快照的固定文件名。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.HarnessRequest.ProtocolVersion">
+            <summary>请求协议版本，须与 CurrentProtocolVersion 相同。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.HarnessRequest.RunId">
+            <summary>本轮测试的唯一标识。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.HarnessRequest.Mode">
+            <summary>选择模式：targeted 按标识执行，all 执行非显式专用用例。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.HarnessRequest.CaseIds">
+            <summary>targeted 模式下按顺序执行的用例标识列表。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.HarnessRequest.OutputDirectory">
+            <summary>本轮结果和证据文件的输出目录。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.HarnessRequest.AutoExit">
+            <summary>用例执行结束后是否请求退出游戏。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.HarnessRequest.EnvironmentProfile">
+            <summary>开局环境配置名称。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.HarnessRequest.PresetFile">
+            <summary>Preset 环境使用的预设快照文件名。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Runtime.HarnessRequest.PresetSha256">
+            <summary>预设快照的 SHA-256 十六进制指纹。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.HarnessRequest.Validate">
+            <summary>验证请求契约并补齐默认模式、用例列表与环境配置；无效请求抛出异常。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.RuntimeAgent.AgentProtocol">
+            <summary>
+            Request/response protocol for the in-process Harness Runtime Agent.
+            Versioned JSON over a local named pipe; all command execution happens on
+            the RimWorld main thread, never on the IPC worker.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.RuntimeAgent.BuildingFixtureCommand">
+            <summary>
+            Generic in-process building fixture placement. Given only generic RimWorld
+            concepts (ThingDef/BuildingDef, a pawn id, a radius, faction, rotation and
+            optional interaction-cell reachability), searches progressively outward
+            from the pawn on the main thread, spawns a Harness-owned building, verifies
+            its InteractionCell and pawn reachability, and cleans up rejected
+            candidates. It knows nothing about any target mod.
+            </summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.RuntimeAgent.BuildingFixtureCommand.ParsePathEndMode(RimWorldAutoTestHarness.Runtime.RuntimeAgent.AgentRequest,System.String,Verse.AI.PathEndMode,Verse.AI.PathEndMode@)">
+            <summary>
+            Fail-closed semantic enum parsing: empty/whitespace uses the
+            documented default; a non-empty but invalid value is rejected
+            instead of silently falling back.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.RuntimeAgent.RuntimeAgentProcessHost">
+            <summary>
+            Process-scoped Runtime Agent host. The NamedPipe server and its queues
+            live for the whole RimWorld process and survive Game replacement
+            (Fresh Game Epoch). Command execution is still pumped exclusively from
+            the RimWorld main thread; the host merely forwards the per-frame pump.
+            </summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.RuntimeAgent.RuntimeAgentProcessHost.RequestGracefulShutdown">
+            <summary>
+            Requests a graceful RimWorld shutdown on the main thread (agent
+            game.shutdown path). The request is consumed by any live
+            HarnessGameComponent on the next frame and triggers Root.Shutdown()
+            after one update, so the agent response can be written back first.
+            Process-scoped and safe across Game replacement.
+            </summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.RuntimeAgent.RuntimeAgentProcessHost.ConsumeGracefulShutdownRequest">
+            <summary>
+            True exactly once when a graceful shutdown request is pending;
+            called from the main thread.
+            </summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.RuntimeAgent.RuntimeAgentProcessHost.EnsureStarted(System.String,System.String)">
+            <summary>
+            Idempotent process-scoped startup. Reads the session token written by
+            the launcher before game start. When a server for the same token is
+            already running it is returned; when an active server belongs to a
+            DIFFERENT session, the request FAILS CLOSED (returns null) instead of
+            silently reusing a foreign authenticated session.
+            </summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.RuntimeAgent.RuntimeAgentProcessHost.TokenHash(System.String)">
+            <summary>
+            Short stable hash prefix of an auth token, safe for logs and
+            evidence. Never log the raw token.
+            </summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.RuntimeAgent.RuntimeAgentProcessHost.OnMainThreadUpdate">
+            <summary>
+            Main-thread pump forwarded from any live Game component. Safe to call
+            from any Game epoch: it never touches the Game object directly except
+            inside queued command execution.
+            </summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.RuntimeAgent.RuntimeAgentProcessHost.ReadSessionToken(System.String)">
+            <summary>
+            Reads the launcher-written token file. Returns null when absent.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Runtime.RuntimeAgent.RuntimeAgentServer">
+            <summary>
+            In-process Harness Runtime Agent host. The IPC worker thread only reads
+            requests into a queue and writes responses back; every command executes
+            on the RimWorld main thread through GameComponentUpdate. All RimWorld and
+            Unity object access stays on the main thread.
+            </summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Runtime.RuntimeAgent.RuntimeAgentServer.Update">
+            <summary>
+            主线程泵。只连续处理已就绪的同步只读请求，不等待管道或后续帧。
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.DebugRuntimeTools">
+            <summary>
+            Generic control of RimWorld's own developer runtime switches. This surface
+            is intentionally target-MOD agnostic and exposes only vanilla DevMode,
+            GodMode and UnlimitedPower state with post-mutation verification.
+            UnlimitedPower is an independent vanilla DebugSettings switch with no
+            implied GodMode binding.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.DeveloperActions.DeveloperActionPathCodec">
+            <summary>
+            Decodes the ASCII-safe base64(UTF-8) transport form of developer-action
+            path/label/category arguments supplied by existing test plans.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.DeveloperActionChildrenTools">
+            <summary>
+            Read-only directed discovery for the immediate children of one exact
+            vanilla DebugActionNode path. Kept separate from broad catalog traversal
+            so a known submenu never requires expanding unrelated dynamic branches.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.HarnessTools">
+            <summary>
+            Named-pipe tools for observing the running game and arranging test fixtures.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.Observation.AdaptiveStateBinding">
+            <summary>
+            Ranks already-safe/readable snapshot rows and emits a non-authoritative
+            candidate binding. A unique top score may be recommended for onboarding,
+            but formal tests must still promote it to a fixed Probe policy binding.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.Observation.AdaptiveStateSurface">
+             <summary>
+             Generic, bounded state-surface discovery for unfamiliar RimWorld mods.
+             Discovery reads metadata only. Sampling is currently limited to live
+             GameComponent instances and only executes public scalar getters whose IL
+             is proven to be side-effect-free by GetterSafetyClassifier.
+            
+             This is intentionally NOT a replacement for policy-backed ReadProbe.
+             Adaptive discovery/sampling is an onboarding aid; formal acceptance should
+             promote a chosen member to an exact, deny-by-default Probe binding.
+             </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.Observation.GetterSafetyClassifier">
+            <summary>
+            Conservative IL verifier for automatically sampled property getters.
+            It proves absence of writes/allocations/arbitrary calls before a getter is
+            ever executed. Unknown IL fails closed.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.Observation.AdaptiveStateSurfaceControlFlowGuard">
+            <summary>
+            Second-stage control-flow proof for getters already accepted by
+            GetterSafetyClassifier. The classifier constrains operations/calls; this
+            guard additionally rejects every backward branch/switch edge so an
+            automatically sampled getter cannot contain an IL loop.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.Observation.AdaptiveStateSurfaceGetterGraphGuard">
+            <summary>
+            Extends the top-level control-flow proof through the complete bounded
+            same-assembly getter call graph accepted by GetterSafetyClassifier.
+            This closes the case where a safe GameComponent wrapper getter delegates
+            to another getter whose own IL contains a backward edge.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.Observation.HeldThingsSnapshot">
+            <summary>每次从当前游戏解析宿主，仅沿实际 ThingOwner 中的直接成员取证。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Tools.Observation.LordHealthCount.Capture(System.String,System.Collections.Generic.IReadOnlyList{System.String},System.String,System.String,System.Int32)">
+            <summary>以当前编队的实际成员表为准，统计持有指定效果的不同角色。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.Observation.MapPawnQuery">
+            <summary>
+            Narrow read-only current-map Pawn query. The caller supplies only an exact
+            PawnKindDef defName; no arbitrary member/type path or mutation is exposed.
+            </summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Tools.Observation.PawnHealthDiff.Compare(RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot,RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot)">
+            <summary>按 Hediff Def 与实际身体部位计算净增减，同一组合可能增减多次。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Tools.Observation.PawnHealthDiff.CompareRecordedValues(RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot,RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot)">
+            <summary>比较已记录的业务值。此入口允许读取旧样本，来源及存读档身份由调用方另行核验。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.Observation.PawnHealthCheck">
+            <summary>健康状态检查的结构化结果，保留匹配、缺失、排除和重复证据。</summary>
+            <param name="PawnId">角色实例的稳定标识。</param>
+            <param name="Scope">检查的数据范围，例如 current、added 或 removed。</param>
+            <param name="Part">身体部位筛选条件，whole 表示全身，数字表示部位索引。</param>
+            <param name="MatchedEntries">满足筛选条件的聚合记录。</param>
+            <param name="MatchedCount">匹配记录所代表的实例总数。</param>
+            <param name="MissingDefNames">要求出现但未出现的 Hediff Def 名称。</param>
+            <param name="ExcludedDefNames">要求排除但实际出现的 Hediff Def 名称。</param>
+            <param name="DuplicateEntries">违反唯一性要求的聚合记录。</param>
+            <param name="UniqueBy">唯一性口径：def 或 part；未要求时为空。</param>
+            <param name="MinCount">允许的匹配实例数下限；未限制时为空。</param>
+            <param name="MaxCount">允许的匹配实例数上限；未限制时为空。</param>
+            <param name="Passed">所有声明的检查条件是否通过。</param>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Tools.Observation.PawnHealthCheck.#ctor(System.String,System.String,System.String,System.Collections.Generic.IReadOnlyList{RimWorldAutoTestHarness.Tools.Observation.PawnHealthEntry},System.Int32,System.Collections.Generic.IReadOnlyList{System.String},System.Collections.Generic.IReadOnlyList{System.String},System.Collections.Generic.IReadOnlyList{RimWorldAutoTestHarness.Tools.Observation.PawnHealthEntry},System.String,System.Nullable{System.Int32},System.Nullable{System.Int32},System.Boolean)">
+            <summary>健康状态检查的结构化结果，保留匹配、缺失、排除和重复证据。</summary>
+            <param name="PawnId">角色实例的稳定标识。</param>
+            <param name="Scope">检查的数据范围，例如 current、added 或 removed。</param>
+            <param name="Part">身体部位筛选条件，whole 表示全身，数字表示部位索引。</param>
+            <param name="MatchedEntries">满足筛选条件的聚合记录。</param>
+            <param name="MatchedCount">匹配记录所代表的实例总数。</param>
+            <param name="MissingDefNames">要求出现但未出现的 Hediff Def 名称。</param>
+            <param name="ExcludedDefNames">要求排除但实际出现的 Hediff Def 名称。</param>
+            <param name="DuplicateEntries">违反唯一性要求的聚合记录。</param>
+            <param name="UniqueBy">唯一性口径：def 或 part；未要求时为空。</param>
+            <param name="MinCount">允许的匹配实例数下限；未限制时为空。</param>
+            <param name="MaxCount">允许的匹配实例数上限；未限制时为空。</param>
+            <param name="Passed">所有声明的检查条件是否通过。</param>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthCheck.PawnId">
+            <summary>角色实例的稳定标识。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthCheck.Scope">
+            <summary>检查的数据范围，例如 current、added 或 removed。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthCheck.Part">
+            <summary>身体部位筛选条件，whole 表示全身，数字表示部位索引。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthCheck.MatchedEntries">
+            <summary>满足筛选条件的聚合记录。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthCheck.MatchedCount">
+            <summary>匹配记录所代表的实例总数。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthCheck.MissingDefNames">
+            <summary>要求出现但未出现的 Hediff Def 名称。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthCheck.ExcludedDefNames">
+            <summary>要求排除但实际出现的 Hediff Def 名称。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthCheck.DuplicateEntries">
+            <summary>违反唯一性要求的聚合记录。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthCheck.UniqueBy">
+            <summary>唯一性口径：def 或 part；未要求时为空。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthCheck.MinCount">
+            <summary>允许的匹配实例数下限；未限制时为空。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthCheck.MaxCount">
+            <summary>允许的匹配实例数上限；未限制时为空。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthCheck.Passed">
+            <summary>所有声明的检查条件是否通过。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthCheck.Success">
+            <summary>表示检查过程已成功完成；断言是否通过由 Passed 表示。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthCheck.ReadOnly">
+            <summary>该检查只读取已记录证据，不修改游戏状态。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.Observation.PawnHealthEntry">
+            <summary>按健康状态 Def 和身体部位聚合的角色健康记录。</summary>
+            <param name="DefName">健康状态的 Hediff Def 名称。</param>
+            <param name="BodyPartIndex">BodyDef 中的身体部位索引；空值表示全身。</param>
+            <param name="BodyPartDefName">身体部位的 Def 名称；全身状态时为空。</param>
+            <param name="BodyPartLabel">身体部位的显示名称。</param>
+            <param name="Count">同一 Def 与身体部位上的实例数量。</param>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Tools.Observation.PawnHealthEntry.#ctor(System.String,System.Nullable{System.Int32},System.String,System.String,System.Int32)">
+            <summary>按健康状态 Def 和身体部位聚合的角色健康记录。</summary>
+            <param name="DefName">健康状态的 Hediff Def 名称。</param>
+            <param name="BodyPartIndex">BodyDef 中的身体部位索引；空值表示全身。</param>
+            <param name="BodyPartDefName">身体部位的 Def 名称；全身状态时为空。</param>
+            <param name="BodyPartLabel">身体部位的显示名称。</param>
+            <param name="Count">同一 Def 与身体部位上的实例数量。</param>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthEntry.DefName">
+            <summary>健康状态的 Hediff Def 名称。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthEntry.BodyPartIndex">
+            <summary>BodyDef 中的身体部位索引；空值表示全身。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthEntry.BodyPartDefName">
+            <summary>身体部位的 Def 名称；全身状态时为空。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthEntry.BodyPartLabel">
+            <summary>身体部位的显示名称。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthEntry.Count">
+            <summary>同一 Def 与身体部位上的实例数量。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthEntry.WholeBody">
+            <summary>该健康状态是否作用于全身。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot">
+            <summary>同一游戏 tick 采样的角色身份与健康状态，供 C# 用例和原生工具共用。</summary>
+            <param name="PawnId">角色实例的稳定标识。</param>
+            <param name="MapId">采样地图的稳定标识。</param>
+            <param name="RaceDefName">角色种族的 ThingDef 名称。</param>
+            <param name="PawnKindDefName">角色种类的 Def 名称。</param>
+            <param name="BodyDefName">角色身体结构的 Def 名称。</param>
+            <param name="FactionId">所属派系实例的稳定标识。</param>
+            <param name="FactionDefName">所属派系类型的 Def 名称。</param>
+            <param name="HostileToPlayer">角色所属派系是否敌对玩家。</param>
+            <param name="LordId">所属领主组的稳定标识；不存在时为空。</param>
+            <param name="Spawned">采样时角色是否位于地图中。</param>
+            <param name="Dead">采样时角色是否死亡。</param>
+            <param name="GameTick">采样时的游戏 tick。</param>
+            <param name="WorldSeed">采样世界的种子字符串。</param>
+            <param name="WorldPersistentRandomValue">采样世界的持久随机标识值。</param>
+            <param name="TotalCount">筛选前健康状态实例的总数。</param>
+            <param name="Hediffs">按 Def 与身体部位聚合的健康状态记录。</param>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.#ctor(System.String,System.String,System.String,System.String,System.String,System.String,System.String,System.Boolean,System.String,System.Boolean,System.Boolean,System.Int32,System.String,System.Int32,System.Int32,System.Collections.Generic.IReadOnlyList{RimWorldAutoTestHarness.Tools.Observation.PawnHealthEntry})">
+            <summary>同一游戏 tick 采样的角色身份与健康状态，供 C# 用例和原生工具共用。</summary>
+            <param name="PawnId">角色实例的稳定标识。</param>
+            <param name="MapId">采样地图的稳定标识。</param>
+            <param name="RaceDefName">角色种族的 ThingDef 名称。</param>
+            <param name="PawnKindDefName">角色种类的 Def 名称。</param>
+            <param name="BodyDefName">角色身体结构的 Def 名称。</param>
+            <param name="FactionId">所属派系实例的稳定标识。</param>
+            <param name="FactionDefName">所属派系类型的 Def 名称。</param>
+            <param name="HostileToPlayer">角色所属派系是否敌对玩家。</param>
+            <param name="LordId">所属领主组的稳定标识；不存在时为空。</param>
+            <param name="Spawned">采样时角色是否位于地图中。</param>
+            <param name="Dead">采样时角色是否死亡。</param>
+            <param name="GameTick">采样时的游戏 tick。</param>
+            <param name="WorldSeed">采样世界的种子字符串。</param>
+            <param name="WorldPersistentRandomValue">采样世界的持久随机标识值。</param>
+            <param name="TotalCount">筛选前健康状态实例的总数。</param>
+            <param name="Hediffs">按 Def 与身体部位聚合的健康状态记录。</param>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.PawnId">
+            <summary>角色实例的稳定标识。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.MapId">
+            <summary>采样地图的稳定标识。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.RaceDefName">
+            <summary>角色种族的 ThingDef 名称。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.PawnKindDefName">
+            <summary>角色种类的 Def 名称。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.BodyDefName">
+            <summary>角色身体结构的 Def 名称。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.FactionId">
+            <summary>所属派系实例的稳定标识。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.FactionDefName">
+            <summary>所属派系类型的 Def 名称。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.HostileToPlayer">
+            <summary>角色所属派系是否敌对玩家。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.LordId">
+            <summary>所属领主组的稳定标识；不存在时为空。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.Spawned">
+            <summary>采样时角色是否位于地图中。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.Dead">
+            <summary>采样时角色是否死亡。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.GameTick">
+            <summary>采样时的游戏 tick。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.WorldSeed">
+            <summary>采样世界的种子字符串。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.WorldPersistentRandomValue">
+            <summary>采样世界的持久随机标识值。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.TotalCount">
+            <summary>筛选前健康状态实例的总数。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.Hediffs">
+            <summary>按 Def 与身体部位聚合的健康状态记录。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.DefaultMaxEntries">
+            <summary>聚合记录数与可选实例明细数的默认返回上限。</summary>
+        </member>
+        <member name="F:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.MaximumEntries">
+            <summary>聚合记录数与可选实例明细数允许请求的最大上限。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.GameId">
+            <summary>采样时游戏实例的身份标识。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.Instances">
+            <summary>可选的逐实例健康证据；未请求实例明细时为空。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.InstancesTruncated">
+            <summary>实例明细是否截断；未请求实例明细时为空。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.Success">
+            <summary>表示健康快照已成功取得。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.ReadOnly">
+            <summary>该操作只读取健康状态，不修改角色。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.ReturnedCount">
+            <summary>实际返回的聚合记录所代表的实例数量。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.Truncated">
+            <summary>聚合证据是否因返回上限而截断。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.Capture(System.String,System.String,System.Int32)">
+            <summary>按稳定标识重新查找角色并采样聚合证据，支持夹具中尚未入图的角色，可限定所属地图。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.Capture(System.String,System.String,System.Int32,System.Boolean)">
+            <summary>按角色稳定标识采样健康证据，并显式选择是否包含逐实例明细。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.Capture(Verse.Pawn,System.Int32)">
+            <summary>对指定角色采样健康聚合证据，限制不同 Hediff 与身体部位组合的记录数。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.Capture(Verse.Pawn,System.Int32,System.Boolean)">
+            <summary>对指定角色采样健康证据，并显式选择是否包含逐实例明细。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.ReadInstances(System.String,System.String,System.String,System.Boolean)">
+            <summary>从完整快照筛选健康状态实例；要求唯一时，缺失或多义结果均抛出异常。</summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Tools.Observation.PawnHealthSnapshot.Check(System.Collections.Generic.IReadOnlyList{System.String},System.String,System.Collections.Generic.IReadOnlyList{System.String},System.Collections.Generic.IReadOnlyList{System.String},System.String,System.Nullable{System.Int32},System.Nullable{System.Int32})">
+            <summary>按 Def、身体部位、数量及唯一性条件检查完整快照。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.Observation.PawnHediffInstance">
+            <summary>单个健康状态实例的身份、严重度和自动消失计时证据。</summary>
+            <param name="PawnId">角色实例的稳定标识。</param>
+            <param name="HediffId">健康状态实例的稳定标识。</param>
+            <param name="DefName">健康状态的 Hediff Def 名称。</param>
+            <param name="BodyPartIndex">BodyDef 中的身体部位索引；空值表示全身。</param>
+            <param name="BodyPartDefName">身体部位的 Def 名称；全身状态时为空。</param>
+            <param name="Severity">采样时的健康状态严重度。</param>
+            <param name="TimerType">自动消失计时组件的完整类型名；无计时器时为空。</param>
+            <param name="TotalTicks">自动消失计时器的初始 tick 数。</param>
+            <param name="RemainingTicks">自动消失计时器的剩余 tick 数。</param>
+            <param name="GameTick">采样时的游戏 tick。</param>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Tools.Observation.PawnHediffInstance.#ctor(System.String,System.String,System.String,System.Nullable{System.Int32},System.String,System.Single,System.String,System.Nullable{System.Int32},System.Nullable{System.Int32},System.Int32)">
+            <summary>单个健康状态实例的身份、严重度和自动消失计时证据。</summary>
+            <param name="PawnId">角色实例的稳定标识。</param>
+            <param name="HediffId">健康状态实例的稳定标识。</param>
+            <param name="DefName">健康状态的 Hediff Def 名称。</param>
+            <param name="BodyPartIndex">BodyDef 中的身体部位索引；空值表示全身。</param>
+            <param name="BodyPartDefName">身体部位的 Def 名称；全身状态时为空。</param>
+            <param name="Severity">采样时的健康状态严重度。</param>
+            <param name="TimerType">自动消失计时组件的完整类型名；无计时器时为空。</param>
+            <param name="TotalTicks">自动消失计时器的初始 tick 数。</param>
+            <param name="RemainingTicks">自动消失计时器的剩余 tick 数。</param>
+            <param name="GameTick">采样时的游戏 tick。</param>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHediffInstance.PawnId">
+            <summary>角色实例的稳定标识。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHediffInstance.HediffId">
+            <summary>健康状态实例的稳定标识。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHediffInstance.DefName">
+            <summary>健康状态的 Hediff Def 名称。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHediffInstance.BodyPartIndex">
+            <summary>BodyDef 中的身体部位索引；空值表示全身。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHediffInstance.BodyPartDefName">
+            <summary>身体部位的 Def 名称；全身状态时为空。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHediffInstance.Severity">
+            <summary>采样时的健康状态严重度。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHediffInstance.TimerType">
+            <summary>自动消失计时组件的完整类型名；无计时器时为空。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHediffInstance.TotalTicks">
+            <summary>自动消失计时器的初始 tick 数。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHediffInstance.RemainingTicks">
+            <summary>自动消失计时器的剩余 tick 数。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHediffInstance.GameTick">
+            <summary>采样时的游戏 tick。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHediffInstance.WholeBody">
+            <summary>该健康状态是否作用于全身。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHediffInstance.HasDisappearTimer">
+            <summary>该实例是否带有自动消失计时组件。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.Observation.PawnHediffSelection">
+            <summary>健康状态实例筛选结果，区分缺失、唯一和多个匹配。</summary>
+            <param name="PawnId">角色实例的稳定标识。</param>
+            <param name="GameTick">采样时的游戏 tick。</param>
+            <param name="Matches">满足筛选条件的健康状态实例。</param>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Tools.Observation.PawnHediffSelection.#ctor(System.String,System.Int32,System.Collections.Generic.IReadOnlyList{RimWorldAutoTestHarness.Tools.Observation.PawnHediffInstance})">
+            <summary>健康状态实例筛选结果，区分缺失、唯一和多个匹配。</summary>
+            <param name="PawnId">角色实例的稳定标识。</param>
+            <param name="GameTick">采样时的游戏 tick。</param>
+            <param name="Matches">满足筛选条件的健康状态实例。</param>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHediffSelection.PawnId">
+            <summary>角色实例的稳定标识。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHediffSelection.GameTick">
+            <summary>采样时的游戏 tick。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHediffSelection.Matches">
+            <summary>满足筛选条件的健康状态实例。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHediffSelection.Success">
+            <summary>表示筛选已成功完成。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHediffSelection.ReadOnly">
+            <summary>该筛选只读取已记录证据，不修改游戏状态。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHediffSelection.Count">
+            <summary>匹配的健康状态实例数。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHediffSelection.State">
+            <summary>匹配状态：missing、unique 或 multiple。</summary>
+        </member>
+        <member name="P:RimWorldAutoTestHarness.Tools.Observation.PawnHediffSelection.Single">
+            <summary>唯一匹配的实例；没有匹配或存在多个匹配时为空。</summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.Observation.PawnReachability">
+            <summary>
+            Generic read-only vanilla Pawn-to-cell reachability observation. Uses the
+            vanilla ReachabilityUtility.CanReach extension (region/path-grid based,
+            TraverseParms.For(pawn) which honours the pawn's own movement capability).
+            The default PathEndMode.Touch + Danger.Some matches how vanilla
+            Building_CommsConsole treats a pawn walking to its InteractionCell
+            (right-click use uses Danger.Some). No reservation, no mutation.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.Observation.SceneSnapshot">
+            <summary>
+            对当前游戏的地图实体和世界对象进行有界只读枚举。
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.OwnedResources.OwnedThingFixture">
+            <summary>
+            Narrow setup primitive for a live Thing created by Harness SpawnThing.
+            It can only assign Faction.OfPlayer and only after stable-id/def/state guards.
+            No arbitrary faction or method name is accepted from the caller.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.OwnedResources.OwnedThingLifecycle">
+            <summary>
+            Narrow M3-A2 recovery primitive for a Thing that the Controller has already
+            recorded as Harness-owned. The tool caller cannot select a DestroyMode or
+            arbitrary method: this always resolves by stable id, validates defName, and
+            invokes Thing.Destroy(DestroyMode.Vanish), then verifies the same object is
+            destroyed/unspawned and no longer resolves from the live map Thing listers.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.Probe.ProbePathGrammar">
+            <summary>
+            Single source of truth for the v1 probe path grammar. Shared by the
+            request validator (ProbeTool) and the policy loader (ProbePolicyLoader)
+            so a malformed rule path and a malformed request path fail identically.
+            The grammar allows only dot-separated ordinary identifiers, no method
+            calls, indexers, null-conditional, string indexers, wildcards, or
+            relative segments.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.Probe.ProbePayload">
+            <summary>
+            Conservative upper-bound estimate for UTF-8 JSON wire bytes of the safe
+            CLR object graph. Strings/keys use six bytes per UTF-16 code unit, the
+            worst-case JSON \uXXXX escape size, so escaping cannot make the real wire
+            payload exceed the estimate. Numeric values use fixed conservative bounds
+            rather than relying on framework-specific ToString formatting.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.Probe.ProbePolicy">
+            <summary>
+            Parsed, immutable Probe policy. A policy with zero Allow rules authorizes
+            nothing (deny-by-default). The SHA-256 of the source file is retained for
+            downstream Runtime evidence; it is computed once at load and never
+            recomputed for the life of the RimWorld process.
+            </summary>
+        </member>
+        <member name="M:RimWorldAutoTestHarness.Tools.Probe.ProbePolicyRule.ResolveType">
+            <summary>
+            Resolve the policy-declared CLR type, honoring the optional assembly
+            simple-name constraint. Successful metadata is cached; resolution
+            failures are deliberately not cached and preserve their exact
+            ProbeException code (TypeNotFound or AmbiguousMatch).
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.Probe.ProbeRequest">
+            <summary>
+            Parsed request DTO for `rimautotest/read_probe`. The caller supplies only
+            the high-level concepts; reflection control (BindingFlags, private,
+            member kind, assembly path, policy path, max recursion, method name,
+            expression, code) is deliberately NOT part of the request surface.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.Probe.ProbeStableId">
+            <summary>
+            Controlled Harness infrastructure accessor for RimWorld stable Pawn/Thing
+            identity. This fixed zero-argument method is not reachable through a user
+            probe path.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.Probe.ProbeTypeGrammar">
+            <summary>
+            v1 CLR full-name grammar shared by direct Probe requests and policy rules.
+            It intentionally matches the Controller TestPlan TypeLiteral grammar:
+            dot-separated ordinary identifiers only. Wildcards, assembly-qualified
+            names, generics, nested-type syntax, paths and expressions are not part of
+            the v1 public surface.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.Probe.ProbeTypeResolver">
+            <summary>
+            Resolves a CLR Type by full name across the currently loaded assemblies.
+            An optional assembly simple-name constraint narrows the search (a
+            filesystem path is never accepted). Zero matches => TypeNotFound; more
+            than one unambiguous match => AmbiguousMatch.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.StateSurfaceTools">
+            <summary>
+            Read-only discovery and bounded snapshots of a loaded mod's game components.
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.UiInput.GenericTargeterInput">
+            <summary>
+            观察目标器归属，在当前世界目标器的原版输入处理中投递一次鼠标事件。
+            地块、世界对象和已加载父地图共用同一命中检查与原版回调回执。
+            </summary>
+        </member>
+        <member name="T:RimWorldAutoTestHarness.Tools.UiInput.GenericUiTextInput">
+            <summary>
+            Generic, next-draw IMGUI text interaction. A Controller first resolves one
+            fresh text_field from the current structured layout and passes its exact
+            surface/source/screen rectangle plus the observed value. This runtime then
+            focuses that real GUI control and feeds ordinary keyboard events through
+            Widgets/GUI.TextField. It never reads or writes a product backing field.
+            </summary>
+        </member>
+    </members>
+</doc>
