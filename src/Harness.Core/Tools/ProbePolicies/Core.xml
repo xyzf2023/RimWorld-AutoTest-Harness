@@ -10,6 +10,7 @@
 -->
 <ProbePolicy version="1" id="Core">
   <Allow root="pawn" type="Verse.Pawn" assembly="Assembly-CSharp" path="Dead" typeMatch="assignable" />
+  <Allow root="pawn" type="Verse.Pawn" assembly="Assembly-CSharp" path="Downed" typeMatch="assignable" />
   <Allow root="pawn" type="Verse.Pawn" assembly="Assembly-CSharp" path="Position" typeMatch="assignable" />
   <Allow root="thing" type="Verse.Thing" assembly="Assembly-CSharp" path="stackCount" typeMatch="assignable" />
   <Allow root="comp" type="RimWorld.CompPowerBattery" assembly="Assembly-CSharp" path="StoredEnergy" typeMatch="exact" />

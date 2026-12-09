@@ -267,6 +267,7 @@ function Get-ManagedProcessStatus($Session) {
         } finally { $worker.Dispose() }
         return [pscustomobject]@{
             BaselineFingerprint=$lease.Fingerprint; SlotRoot=$slot
+            RunId=$lease.RunId; WorkerPid=$lease.WorkerPid
             Managed=$true; Reason="Managed"; Process=$process; Pid=$process.Id
             ExpectedStartTimeUtc=$expectedIso; ActualStartTimeUtc=$actualIso; DifferenceSeconds=$difference
             LaunchMode=(Get-OptionalPropertyValue $ownership "launchMode")
@@ -308,6 +309,27 @@ function Get-ManagedProcess($Session) {
     return $null
 }
 
+function Wait-WarmPoolSlotReleased([string]$SlotRoot, [string]$ExpectedRunId, [int]$WorkerPid = 0, [int]$TimeoutSeconds = 20) {
+    # 停掉游戏进程后，后台租约工作进程仍需短暂时间完成证据收尾与槽位复位；
+    # 若此处立刻返回，外层调用方提前结束进程树会误杀工作进程，导致槽位卡在 Active/Quarantined。
+    if ([string]::IsNullOrWhiteSpace($SlotRoot) -or -not (Test-Path -LiteralPath $SlotRoot -PathType Container)) {
+        return
+    }
+    $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+    while ([DateTime]::UtcNow -lt $deadline) {
+        try {
+            $lease = Get-PoolSlotRecord $SlotRoot
+            if ($null -eq $lease) { return }
+            if ($lease.Status -eq 'Ready') { return }
+            if (-not [string]::IsNullOrWhiteSpace($ExpectedRunId) -and $lease.RunId -cne $ExpectedRunId) { return }
+            if ($lease.Status -ne 'Active' -and $lease.Status -ne 'Maintenance') { return }
+        } catch {
+            # lease.json 正被后台工作进程原子替换时允许短暂重试。
+        }
+        Start-Sleep -Milliseconds 250
+    }
+}
+
 function Stop-ManagedProcess($Session) {
     $status = Get-ManagedProcessStatus $Session
     if (-not $status.Managed -and $null -ne $status.Process) {
@@ -332,6 +354,7 @@ function Stop-ManagedProcess($Session) {
                 throw "[WarmSession] Ownership re-check failed before force kill (reason=$($recheck.Reason))."
             }
         }
+        Wait-WarmPoolSlotReleased -SlotRoot $status.SlotRoot -ExpectedRunId ([string]$status.RunId) -WorkerPid ([int]$status.WorkerPid)
     }
 }
 
