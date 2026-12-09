@@ -18,10 +18,10 @@ const enDict = {
   "刷新状态": "Refresh", "停止服务": "Stop Server", "服务已停止": "Stopped",
   "☀ 白天模式": "☀ Light", "🌙 夜间模式": "🌙 Dark",
   "确认游戏目录 → 绑定测试数据目录 → 同步 1 号槽位。": "Verify RimWorld path → Bind data folder → Sync Slot 1.",
-  "首次上手引导": "Quick Onboarding", "一键自动配置槽位": "Auto-Setup Slot", "一键运行首次自测 ↗": "Run Self-Test ↗",
+  "首次上手引导": "Quick Onboarding", "自动配置槽位": "Auto-Setup Slot", "运行首次自测 ↗": "Run Self-Test ↗",
   "确认 RimWorld 1.7 目录": "Locate RimWorld 1.7", "绑定专用数据目录": "Bind Data Directory", "同步 1 号测试槽位": "Sync Test Slot 01",
-  "全部准备就绪！点击右侧按钮即可一键运行首次自测。": "All set! Click the button on the right to run your first self-test.",
-  "按下方亮黄步骤完成准备，无需手敲命令行。": "Follow the highlighted steps below — no CLI required.",
+  "环境已就绪，点击右侧按钮即可运行首次自测。": "Environment is ready. Click the button on the right to run your first self-test.",
+  "请先完成下方标注的步骤。": "Complete the highlighted steps below.",
   "测试数据根目录": "Test Data Root", "点击前往配置 ↘": "Configure ↘", "可用测试槽": "Ready Slots",
   "共享游戏池": "Shared Game Pool", "点击修改槽位上限 ↘": "Adjust Capacity ↘", "试跑并发上限": "Max Concurrency",
   "常驻会话同样占用名额": "Warm sessions also use a slot", "点击修改并发上限 ↘": "Adjust Limit ↘",
@@ -30,10 +30,10 @@ const enDict = {
   "记住路径": "Remember", "绑定目录": "Bind Folder", "保存并刷新状态": "Save & Refresh",
   "从游戏路径自动配置槽位": "Auto-Sync Slot from Game", "检查游戏基线": "Inspect Baseline",
   "高级：环境原始 JSON 详情": "Advanced: Raw Environment JSON", "运行保护说明": "Isolation Safeguards",
-  "自动隔离平时游玩的游戏和存档。": "Your Steam install and personal saves are never modified.",
-  "独立数据目录": "Isolated Data Directory", "所有测试副本、临时文件与运行证据都写入你绑定的专用目录，不碰 Steam 原目录。": "All copies, temp files, and evidence stay inside your bound data folder.",
-  "共享三个隔离槽位": "Shared Isolated Slots", "首次同步 1 号槽位即可开跑；结束后自动保存证据并核验复位。": "Sync Slot 1 to start; evidence is saved and slots reset automatically.",
-  "异常槽位安全保护": "Quarantine Protection", "隔离状态的槽位保留现场，可在核实 Run ID 后通过二次确认执行强制释放。": "Quarantined slots preserve evidence and require explicit confirmation to release.",
+  "不影响日常游玩的游戏和存档。": "Your Steam install and personal saves are never modified.",
+  "独立数据目录": "Isolated Data Directory", "所有测试副本、临时文件和运行证据都写入绑定的专用目录，不会改动 Steam 原目录。": "All copies, temp files, and evidence stay inside your bound data folder.",
+  "共享三个隔离槽位": "Shared Isolated Slots", "同步 1 号槽位后即可开始测试；每轮结束后自动保存证据并核验复位。": "Sync Slot 1 to start; evidence is saved and slots reset automatically.",
+  "异常槽位安全保护": "Quarantine Protection", "隔离状态的槽位会保留现场，核实 Run ID 并二次确认后可强制释放。": "Quarantined slots preserve evidence and require explicit confirmation to release.",
   "游戏测试池（槽位管理）": "Game Pool (Slot Management)", "刷新槽位": "Refresh Slots",
   "槽位数量上限（1–16）": "Max Slots (1–16)", "并发运行上限（1–槽位上限）": "Max Concurrency (1–Slots)",
   "保存配置": "Save Pool Config", "高级：池状态与本地恢复记录": "Advanced: Raw Pool Status & Recovery",
@@ -41,16 +41,16 @@ const enDict = {
   "可用": "Ready", "未初始化": "Uninitialized", "运行中": "Active", "已租用": "Leased", "占用中": "Busy",
   "已完成": "Completed", "失败": "Failed", "已隔离": "Quarantined", "不可用": "Unavailable", "缺失": "Missing",
   "同步基线": "Sync Baseline", "核验复位": "Verify & Reset", "强制释放": "Force Release", "查看实时进度 →": "Live Progress →",
-  "选一份配置并勾选需要加载的 MOD；探针与依赖声明已收进高级设置。": "Pick a profile and manage active mods; probes & prerequisites are under Advanced.",
+  "选择配置并管理要加载的 MOD；探针策略与依赖声明位于下方高级设置。": "Pick a profile and manage active mods; probes & prerequisites are under Advanced.",
   "选择配置（Profile）": "Select Profile", "打开配置": "Open", "新建 Profile": "New Profile", "复制当前 Profile": "Duplicate",
   "用于运行参数": "Use in Runs", "高级：指定外部 Profile 目录": "Advanced: External Profile Directory", "打开外部目录": "Open External",
-  "MOD 加载顺序": "Mod Load Order", "按 packageId 从上到下加载，可直接扫描游戏目录一键勾选。": "Loaded top-to-bottom by packageId.",
-  "添加": "Add", "扫描并一键添加已安装 MOD": "Scan Installed & Workshop Mods", "扫描游戏与 Workshop MOD": "Scan Mods",
+  "MOD 加载顺序": "Mod Load Order", "按 packageId 从上到下加载，也可扫描游戏目录直接添加。": "Loaded top-to-bottom by packageId.",
+  "添加": "Add", "扫描并添加已安装 MOD": "Scan Installed & Workshop Mods", "扫描游戏与 Workshop MOD": "Scan Mods",
   "高级：批量编辑 packageId 文本": "Advanced: Bulk Edit packageIds", "应用列表": "Apply List",
   "高级设置：探针策略（ProbePolicies）、无渲染白名单与前置依赖": "Advanced: ProbePolicies, Headless & Prerequisites",
   "检查前置依赖": "Check Prerequisites", "保存配置": "Save Profile",
-  "快速自测": "Quick Self-Test", "单轮启动并验证环境可运行": "Single run to verify setup",
-  "运行 XML 计划": "Run XML Plan", "常驻复用进程执行测试步骤": "Reuse warm game session",
+  "快速自测": "Quick Self-Test", "单轮启动，验证环境是否正常": "Single run to verify setup",
+  "运行 XML 计划": "Run XML Plan", "复用常驻游戏进程执行测试步骤": "Reuse warm game session",
   "启动测试": "Start Test", "MOD 配置（Profile）": "Profile", "C# 测试用例": "C# Test Case",
   "XML 计划文件": "XML Plan File", "会话名称": "Session Name", "高级设置": "Advanced Settings",
   "预览命令": "Preview Command", "开始测试": "Start Test", "实时推进与日志": "Live Progress & Logs",
@@ -58,15 +58,15 @@ const enDict = {
   "运行证据": "Run Evidence", "刷新记录": "Refresh Runs", "运行记录": "Run Record", "证据文件": "Evidence File",
   "读取证据": "Open Evidence", "帧性能对比": "Frame Performance Comparison", "当前结果": "Current Run",
   "参考结果（可选）": "Baseline (Optional)", "查看对比": "Compare", "待命": "Idle", "没有活动作业": "No active jobs",
-  "离线编辑 · 一键运行": "Offline Edit · One-Click Run",
-  "第一步：选择起点，改完后保存运行": "Step 1: Choose Template, Save & Run",
+  "离线编辑 · 直接运行": "Offline Edit · Direct Run",
+  "第一步：选择或保存计划": "Step 1: Choose or Save Plan",
   "刷新模板": "Refresh Templates", "模板与已保存计划": "Templates & Saved Plans", "载入模板": "Load Template",
   "新建空白计划": "New Blank Plan", "保存文件名": "File Name", "仅保存计划": "Save Only", "保存并运行 ↗": "Save & Run ↗",
-  "第二步（左）：步骤商店": "Step 2 (Left): Step Catalog", "小人": "Pawns", "推进时间": "Ticks", "物品": "Items",
+  "第二步（左）：步骤目录": "Step 2 (Left): Step Catalog", "小人": "Pawns", "推进时间": "Ticks", "物品": "Items",
   "断言检查": "Asserts", "建筑": "Buildings", "界面": "UI", "搜索": "Search",
-  "第二步（右）：我的测试步骤": "Step 2 (Right): My Test Steps", "+ 手动加步骤": "+ Add Step", "刷新视图": "Sync View",
+  "第二步（右）：当前计划步骤": "Step 2 (Right): Plan Steps", "+ 手动加步骤": "+ Add Step", "刷新视图": "Sync View",
   "高级设置：查看 / 手工编辑原始 XML 代码与离线校验": "Advanced: Raw XML Editor & Offline Validation", "立即校验": "Validate Now",
-  "检测配置": "Diagnostic Setup", "本次运行会创建独立测试副本，不影响原存档。": "Runs in an isolated copy — your original save is untouched.",
+  "检测配置": "Diagnostic Setup", "本次运行会创建独立测试副本，不影响原存档。": "Runs in an isolated copy, leaving your original save untouched.",
   "重新扫描存档": "Rescan Saves", "选择存档（.rws）": "Select Save (.rws)", "或手动填写存档路径": "Or enter save path manually",
   "MOD 列表": "Mod List", "读取存档自带 MOD 列表": "Load Save's Mod List", "使用当前 MOD 列表": "Use Active Mod List",
   "全选": "Select All", "仅保留核心": "Core Only", "展开全部": "Expand All", "收起列表": "Collapse",
@@ -297,11 +297,11 @@ function renderOnboardingWizard(env) {
     el.className = `wizard-step ${ok ? "done" : "pending"}`;
     $(noteId).textContent = ok ? okText : todoText;
   };
-  mark("wizard-step-game", "wizard-game-note", gameOk, `已识别 RimWorld ${storage.rimWorldVersion}`, "点下方「自动探测」或填写 Steam 游戏目录");
+  mark("wizard-step-game", "wizard-game-note", gameOk, `已识别 RimWorld ${storage.rimWorldVersion}`, "点击下方「自动探测」，或手动填写 Steam 游戏目录");
   mark("wizard-step-storage", "wizard-storage-note", storageOk, `已绑定 ${storage.dataRoot}`, "输入任意空目录后点击「绑定目录」");
   mark("wizard-step-slot", "wizard-slot-note", slotOk, "已有可用槽位，可直接开始测试", "在下方槽位 01 点击「同步基线」");
   const readyAll = gameOk && storageOk && slotOk;
-  $("wizard-summary").textContent = readyAll ? "全部准备就绪！点击右侧按钮即可一键运行首次自测。" : "按下方亮黄步骤完成准备，无需手敲命令行。";
+  $("wizard-summary").textContent = tr(readyAll ? "环境已就绪，点击右侧按钮即可运行首次自测。" : "请先完成下方标注的步骤。");
   $("wizard-selftest").disabled = !readyAll;
 }
 async function loadPreferences() {
@@ -1031,14 +1031,14 @@ function renderStepResult(target, result) {
       copy.addEventListener("click", () => void busy(copy, async () => { await navigator.clipboard.writeText(sample); notify("XML 片段已复制。", ""); }));
       actionRow.append(copy);
     }
-    const addToBuilder = node("button", "text-button", "+ 加入积木编辑器");
+    const addToBuilder = node("button", "text-button", "+ 加入计划");
     addToBuilder.type = "button";
     addToBuilder.addEventListener("click", () => void busy(addToBuilder, () => appendStepToBuilder(step)));
     actionRow.append(addToBuilder);
     card.append(actionRow);
     target.append(card);
   } else {
-    target.append(node("p", "lookup-summary", `找到 ${result.total ?? 0} 个步骤，当前显示 ${asArray(result.matches).length} 项（点「+ 加入计划」直接添加到右侧积木）：`));
+    target.append(node("p", "lookup-summary", `找到 ${result.total ?? 0} 个步骤，当前显示 ${asArray(result.matches).length} 项（点击「+ 加入计划」可添加到右侧）：`));
     for (const match of asArray(result.matches)) {
       const card = node("article", "step-result");
       card.append(node("h3", "", match.name));
@@ -1101,7 +1101,7 @@ function createBlankPlan() {
   $("plan-save-name").value = "my-custom-plan.xml";
   syncBuilderFromXml(false);
   scheduleValidation();
-  notify("已创建空白计划，现在可以在左侧步骤商店点击「+ 加入计划」拼装步骤。", "");
+  notify("已创建空白计划，现在可以在左侧步骤目录中点击「+ 加入计划」添加步骤。", "");
 }
 function loadSelectedTemplate() {
   const idx = Number(value("plan-template-select"));
@@ -1168,7 +1168,7 @@ function updatePlanOverview(doc) {
       if (p) stepCount += p.children.length;
     }
   }
-  $("plan-overview").textContent = `当前计划包含 ${cases.length} 个用例、共 ${stepCount} 个步骤；可直接把左侧步骤商店里的动作加入右侧积木，改好后点「保存并运行 ↗」。`;
+  $("plan-overview").textContent = `当前计划包含 ${cases.length} 个用例、共 ${stepCount} 个步骤；可从左侧步骤目录继续添加，修改完成后点击「保存并运行 ↗」。`;
 }
 function syncBuilderFromXml(silent = false) {
   const xml = $("validate-xml").value.trim();
@@ -1178,7 +1178,7 @@ function syncBuilderFromXml(silent = false) {
   if (!xml) {
     state.builderDoc = null;
     updatePlanOverview(null);
-    container.replaceChildren(node("div", "empty-state", "先载入一份模板或粘贴 XML，即可在此可视化观察和微调步骤。"));
+    container.replaceChildren(node("div", "empty-state", "载入模板或粘贴 XML 后，可在此查看和修改步骤。"));
     return;
   }
   try {
@@ -1318,7 +1318,7 @@ function renderSavePerfPreflight(env) {
     warn.hidden = false;
     warn.className = "notice info";
     warn.replaceChildren(
-      document.createTextNode(`当前有后台任务（${activeSlot.RunId || "未知轮次"}${activeSlot.GamePid ? ` · 游戏 PID ${activeSlot.GamePid}` : ""}）正在占用测试槽位，右侧已自动同步其实时进度；请等待它完成后再启动新一轮检测。 `)
+      document.createTextNode(`后台任务（${activeSlot.RunId || "未知轮次"}${activeSlot.GamePid ? ` · 游戏 PID ${activeSlot.GamePid}` : ""}）正在占用测试槽位，右侧已同步实时进度，请等待完成后再启动新检测。`)
     );
     $("sp-start").disabled = false;
   } else if (online && ready && storage.rimWorldVersion) {
@@ -1406,7 +1406,7 @@ function renderSavePerfMods() {
   $("sp-mod-expand").textContent = state.spModsExpanded ? "收起列表" : "展开全部";
   const filter = value("sp-mod-filter").toLowerCase();
   const enabledCount = state.spMods.filter((m) => m.checked).length;
-  $("sp-mod-summary").textContent = `已载入 ${state.spMods.length} 个 MOD，当前勾选 ${enabledCount} 个参与本次测试副本（鼠标悬停可看 packageId）。`;
+  $("sp-mod-summary").textContent = `已载入 ${state.spMods.length} 个 MOD，当前勾选 ${enabledCount} 个用于本次测试（悬停可查看 packageId）。`;
   state.spMods.forEach((mod, index) => {
     if (filter && !mod.name.toLowerCase().includes(filter) && !mod.packageId.toLowerCase().includes(filter)) return;
     const row = node("label", `sp-mod-row${mod.checked ? "" : " unchecked"}`);

@@ -31,7 +31,7 @@
       <section class="page" id="page-environment" aria-labelledby="environment-title">
         <div class="page-heading"><div><div class="eyebrow">LOCAL ENVIRONMENT</div><h1 id="environment-title">环境与存储</h1><p>确认游戏目录 → 绑定测试数据目录 → 同步 1 号槽位。</p></div><span class="tag" id="storage-badge">读取中</span></div>
         <article class="card onboarding-card" id="onboarding-wizard">
-          <div class="card-heading"><div><h2>首次上手引导</h2><p id="wizard-summary">正在检查本机准备进度…</p></div><div class="button-row"><button type="button" class="button secondary small" id="wizard-auto-slot">一键自动配置槽位</button><button type="button" class="button primary small" id="wizard-selftest">一键运行首次自测 ↗</button></div></div>
+          <div class="card-heading"><div><h2>首次上手引导</h2><p id="wizard-summary">正在检查本机准备进度…</p></div><div class="button-row"><button type="button" class="button secondary small" id="wizard-auto-slot">自动配置槽位</button><button type="button" class="button primary small" id="wizard-selftest">运行首次自测 ↗</button></div></div>
           <ol class="wizard-steps" id="wizard-steps">
             <li class="wizard-step" id="wizard-step-game"><span class="wizard-badge">1</span><div><strong>确认 RimWorld 1.7 目录</strong><p id="wizard-game-note">等待检测…</p></div></li>
             <li class="wizard-step" id="wizard-step-storage"><span class="wizard-badge">2</span><div><strong>绑定专用数据目录</strong><p id="wizard-storage-note">等待检测…</p></div></li>
@@ -69,7 +69,7 @@
             <div id="environment-checks" class="environment-checks" aria-label="环境依赖状态"></div>
             <details class="details"><summary>高级：环境原始 JSON 详情</summary><pre id="environment-details" class="json-view compact">正在读取…</pre></details>
           </article>
-          <article class="card"><div class="card-heading"><div><h2>运行保护说明</h2><p>自动隔离平时游玩的游戏和存档。</p></div></div><ul class="rules-list"><li><span class="rule-icon">01</span><div><strong>独立数据目录</strong><p>所有测试副本、临时文件与运行证据都写入你绑定的专用目录，不碰 Steam 原目录。</p></div></li><li><span class="rule-icon">02</span><div><strong>共享三个隔离槽位</strong><p>首次同步 1 号槽位即可开跑；结束后自动保存证据并核验复位。</p></div></li><li><span class="rule-icon">03</span><div><strong>异常槽位安全保护</strong><p>隔离状态的槽位保留现场，可在核实 Run ID 后通过二次确认执行强制释放。</p></div></li></ul><div id="storage-warning" class="notice warning" hidden></div></article>
+          <article class="card"><div class="card-heading"><div><h2>运行保护说明</h2><p>不影响日常游玩的游戏和存档。</p></div></div><ul class="rules-list"><li><span class="rule-icon">01</span><div><strong>独立数据目录</strong><p>所有测试副本、临时文件和运行证据都写入绑定的专用目录，不会改动 Steam 原目录。</p></div></li><li><span class="rule-icon">02</span><div><strong>共享三个隔离槽位</strong><p>同步 1 号槽位后即可开始测试；每轮结束后自动保存证据并核验复位。</p></div></li><li><span class="rule-icon">03</span><div><strong>异常槽位安全保护</strong><p>隔离状态的槽位会保留现场，核实 Run ID 并二次确认后可强制释放。</p></div></li></ul><div id="storage-warning" class="notice warning" hidden></div></article>
         </div>
         <div class="section-heading"><div><h2>游戏测试池（槽位管理）</h2><p id="pool-root" class="mono muted">正在读取池路径…</p></div><button type="button" class="button secondary small" id="refresh-pool">刷新槽位</button></div>
         <article class="card compact-card" id="pool-config-card">
@@ -84,16 +84,16 @@
       </section>
 
       <section class="page" id="page-profiles" aria-labelledby="profiles-title" hidden>
-        <div class="page-heading"><div><div class="eyebrow">PROFILE WORKBENCH</div><h1 id="profiles-title">配置与 MOD</h1><p>选一份配置并勾选需要加载的 MOD；探针与依赖声明已收进高级设置。</p></div><span class="tag neutral" id="profile-state">尚未选择</span></div>
+        <div class="page-heading"><div><div class="eyebrow">PROFILE WORKBENCH</div><h1 id="profiles-title">配置与 MOD</h1><p>选择配置并管理要加载的 MOD；探针策略与依赖声明位于下方高级设置。</p></div><span class="tag neutral" id="profile-state">尚未选择</span></div>
         <article class="card compact-card"><form id="profile-open-form" class="profile-picker"><label>选择配置（Profile）<select id="profile-select"><option value="">正在读取…</option></select></label><button class="button secondary" type="submit">打开配置</button></form>
           <div class="profile-extra-actions"><button type="button" class="text-button" id="profile-create">新建 Profile</button><button type="button" class="text-button" id="profile-copy">复制当前 Profile</button><button type="button" class="text-button" id="profile-use">用于运行参数</button></div>
           <details class="details"><summary>高级：指定外部 Profile 目录</summary><div class="inline-form"><input id="profile-path" type="text" placeholder="包含 Config\ModsConfig.xml 的外部目录" autocomplete="off" spellcheck="false"><button type="button" class="button secondary small" id="profile-open-external">打开外部目录</button></div></details>
         </article>
         <div class="profile-workbench single-focus">
-          <article class="card mod-card"><div class="card-heading"><div><h2>MOD 加载顺序</h2><p>按 packageId 从上到下加载，可直接扫描游戏目录一键勾选。</p></div><span class="count-badge" id="mod-count">0</span></div>
+          <article class="card mod-card"><div class="card-heading"><div><h2>MOD 加载顺序</h2><p>按 packageId 从上到下加载，也可扫描游戏目录直接添加。</p></div><span class="count-badge" id="mod-count">0</span></div>
             <form class="inline-form" id="mod-add-form"><label class="sr-only" for="mod-id">新增 MOD packageId</label><input id="mod-id" type="text" placeholder="输入 packageId 或展开下方扫描" autocomplete="off" spellcheck="false"><button class="button secondary" type="submit">添加</button></form>
             <ol id="mod-list" class="mod-list"><li class="empty-state">打开 Profile 后查看 MOD 列表。</li></ol>
-            <details class="details" open><summary>扫描并一键添加已安装 MOD</summary><div class="form-stack"><button type="button" class="button secondary align-start" id="scan-mods">扫描游戏与 Workshop MOD</button><details class="details"><summary>自定义额外扫描目录</summary><div class="form-stack"><label>额外 MOD 来源（每行一个目录）<textarea id="scan-mod-sources" class="code-input" rows="3" spellcheck="false" placeholder="游戏 Mods 目录会自动扫描"></textarea></label><label>Workshop 目录（可选）<input id="scan-workshop" type="text" spellcheck="false"></label></div></details></div><div id="scan-results" class="scan-results"></div></details>
+            <details class="details" open><summary>扫描并添加已安装 MOD</summary><div class="form-stack"><button type="button" class="button secondary align-start" id="scan-mods">扫描游戏与 Workshop MOD</button><details class="details"><summary>自定义额外扫描目录</summary><div class="form-stack"><label>额外 MOD 来源（每行一个目录）<textarea id="scan-mod-sources" class="code-input" rows="3" spellcheck="false" placeholder="游戏 Mods 目录会自动扫描"></textarea></label><label>Workshop 目录（可选）<input id="scan-workshop" type="text" spellcheck="false"></label></div></details></div><div id="scan-results" class="scan-results"></div></details>
             <details class="details"><summary>高级：批量编辑 packageId 文本</summary><label class="sr-only" for="mod-bulk">每行一个 packageId</label><textarea id="mod-bulk" class="code-input" rows="8" placeholder="每行一个 packageId" spellcheck="false"></textarea><button type="button" class="button subtle small" id="mod-apply-bulk">应用列表</button></details>
           </article>
           <details class="details card-details">
@@ -112,8 +112,8 @@
       <section class="page" id="page-runs" aria-labelledby="runs-title" hidden>
         <div class="page-heading"><div><div class="eyebrow">EXECUTION & EVIDENCE</div><h1 id="runs-title">运行与证据</h1></div><span class="tag neutral" id="job-count">没有活动作业</span></div>
         <div class="quick-mode-bar" role="group" aria-label="快捷测试场景">
-          <button type="button" class="quick-mode active" data-quick-mode="selftest"><strong>快速自测</strong><span>单轮启动并验证环境可运行</span></button>
-          <button type="button" class="quick-mode" data-quick-mode="xml"><strong>运行 XML 计划</strong><span>常驻复用进程执行测试步骤</span></button>
+          <button type="button" class="quick-mode active" data-quick-mode="selftest"><strong>快速自测</strong><span>单轮启动，验证环境是否正常</span></button>
+          <button type="button" class="quick-mode" data-quick-mode="xml"><strong>运行 XML 计划</strong><span>复用常驻游戏进程执行测试步骤</span></button>
         </div>
         <div class="two-columns run-columns"><article class="card"><div class="card-heading"><div><h2>启动测试</h2></div></div>
           <form id="run-form" class="form-stack">
@@ -165,9 +165,9 @@
       </section>
 
       <section class="page" id="page-plans" aria-labelledby="plans-title" hidden>
-        <div class="page-heading"><div><div class="eyebrow">PLAN WORKBENCH</div><h1 id="plans-title">XML 计划工作台</h1><p>三步零代码搭测试：① 选模板或新建空白 → ② 左侧挑步骤、右侧像搭积木一样改参数 → ③ 保存并运行。</p></div><span class="tag neutral">离线编辑 · 一键运行</span></div>
+        <div class="page-heading"><div><div class="eyebrow">PLAN WORKBENCH</div><h1 id="plans-title">XML 计划工作台</h1><p>选择模板或新建空白计划，在左右两栏增改步骤参数，保存后即可运行。</p></div><span class="tag neutral">离线编辑 · 直接运行</span></div>
         <article class="card plan-template-card">
-          <div class="card-heading"><div><h2>第一步：选择起点，改完后保存运行</h2><p>可以先载入一份现成模板照着改，也可以新建一份空白计划从头搭积木。</p></div><button type="button" class="button subtle small" id="refresh-templates">刷新模板</button></div>
+          <div class="card-heading"><div><h2>第一步：选择或保存计划</h2><p>可以载入现有模板修改，也可以新建空白计划从头编写。</p></div><button type="button" class="button subtle small" id="refresh-templates">刷新模板</button></div>
           <div class="template-bar">
             <label class="grow">模板与已保存计划<select id="plan-template-select"><option value="">正在读取模板…</option></select></label>
             <button type="button" class="button secondary" id="plan-template-load">载入模板</button>
@@ -178,12 +178,12 @@
             <button type="button" class="button secondary" id="plan-save-only">仅保存计划</button>
             <button type="button" class="button primary" id="plan-save-and-run">保存并运行 ↗</button>
           </div>
-          <div id="plan-overview" class="plan-overview muted">先点上方「载入模板」或「新建空白计划」，下面就会出现可视化的步骤积木。</div>
+          <div id="plan-overview" class="plan-overview muted">点击上方「载入模板」或「新建空白计划」后，下方会显示可视化的步骤列表。</div>
         </article>
 
         <div class="two-columns plan-columns">
           <article class="card">
-            <div class="card-heading"><div><h2>第二步（左）：步骤商店</h2><p>点下方常用分类或搜关键词，找到想要的动作后直接点「+ 加入计划」。</p></div><span class="tiny-label">STEP CATALOG</span></div>
+            <div class="card-heading"><div><h2>第二步（左）：步骤目录</h2><p>点击常用分类或搜索关键词，找到需要的步骤后点击「+ 加入计划」。</p></div><span class="tiny-label">STEP CATALOG</span></div>
             <div class="quick-topic-bar" role="group" aria-label="常用步骤分类">
               <button type="button" class="button subtle small" data-step-topic="小人">小人</button>
               <button type="button" class="button subtle small" data-step-topic="Tick">推进时间</button>
@@ -193,20 +193,20 @@
               <button type="button" class="button subtle small" data-step-topic="界面">界面</button>
             </div>
             <form id="step-form" class="inline-form"><label class="sr-only" for="step-query">步骤名或关键词</label><input id="step-query" type="search" placeholder="搜中文或英文，例如：小人、WaitTicks、尸体" required spellcheck="false"><label class="sr-only" for="step-limit">最多显示条数</label><input id="step-limit" class="limit-input" type="number" min="1" max="100" value="15" title="最多显示条数"><button class="button primary" type="submit">搜索</button></form>
-            <div id="step-results" class="tool-results"><div class="empty-state">点上面的快捷分类按钮（比如「小人」「断言检查」），即可浏览所有可用步骤并一键加入右侧计划。</div></div>
+            <div id="step-results" class="tool-results"><div class="empty-state">点击上方分类按钮（如「小人」「断言检查」），浏览可用步骤并添加到右侧计划。</div></div>
           </article>
 
           <article class="card" id="visual-builder-panel">
-            <div class="card-heading"><div><h2>第二步（右）：我的测试步骤</h2><p>像搭积木一样查看、修改参数、调整顺序或删除步骤。</p></div><div class="button-row"><button type="button" class="button secondary small" id="builder-add-step">+ 手动加步骤</button><button type="button" class="button subtle small" id="builder-sync-from-xml">刷新视图</button></div></div>
+            <div class="card-heading"><div><h2>第二步（右）：当前计划步骤</h2><p>在此查看和修改步骤参数、调整顺序或删除步骤。</p></div><div class="button-row"><button type="button" class="button secondary small" id="builder-add-step">+ 手动加步骤</button><button type="button" class="button subtle small" id="builder-sync-from-xml">刷新视图</button></div></div>
             <div id="visual-builder-error" class="notice warning" hidden></div>
-            <div id="visual-builder-cases" class="builder-cases"><div class="empty-state">先在上方点「载入模板」或「新建空白计划」，这里就会把所有步骤画成直观的积木卡片。</div></div>
+            <div id="visual-builder-cases" class="builder-cases"><div class="empty-state">点击上方「载入模板」或「新建空白计划」后，所有步骤会以卡片形式显示在这里。</div></div>
           </article>
         </div>
 
         <details class="details card-details">
           <summary>高级设置：查看 / 手工编辑原始 XML 代码与离线校验</summary>
           <article class="card inner-card">
-            <div class="card-heading"><div><h2>原始 XML 与静态校验</h2><p>上方积木修改会自动同步到这里；也可以直接手改 XML 并离线检查语法。</p></div><span class="tiny-label">VALIDATE</span></div>
+            <div class="card-heading"><div><h2>原始 XML 与静态校验</h2><p>上方步骤卡片的修改会自动同步到这里；也可以直接编辑 XML 并离线检查语法。</p></div><span class="tiny-label">VALIDATE</span></div>
             <form id="validate-form" class="form-stack"><label>输入方式<select id="validate-source"><option value="xml">编辑 XML · 实时校验</option><option value="file">校验已有计划文件</option></select></label><label id="validate-path-label" hidden>计划文件路径<input id="validate-path" type="text" placeholder="选择本地 .xml 计划文件路径" autocomplete="off" spellcheck="false" disabled></label><div id="validate-xml-panel"><label>TestPlan XML<textarea id="validate-xml" class="code-input large-editor" spellcheck="false" placeholder="可从上方选择模板载入，或直接粘贴 TestPlan XML"></textarea></label><p class="help">停止输入后自动离线校验，不会启动游戏。</p></div><button class="button primary align-start" type="submit">立即校验</button></form>
             <div id="validate-results" class="tool-results"><div class="empty-state">校验不会启动游戏。</div></div>
           </article>
