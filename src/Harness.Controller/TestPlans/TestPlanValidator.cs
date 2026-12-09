@@ -19,7 +19,8 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
             foreach (TestPlanValidationError error in plan.ValidationErrors) report.Add(error);
             if (plan.Version != "1")
                 report.Add(null, null, null, "TestPlan",
-                    "Unsupported TestPlan version '" + plan.Version + "'. Expected '1'.");
+                    "Unsupported TestPlan version '" + plan.Version + "'. Expected '1'.",
+                    null, null, "请将根节点属性设为 <TestPlan version=\"1\">。");
 
             TestPlanStepRegistry registry = TestPlanStepRegistry.Default;
             HashSet<string> caseIds = new HashSet<string>(StringComparer.Ordinal);
@@ -27,9 +28,11 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
             foreach (TestCaseModel testCase in plan.Cases)
             {
                 if (string.IsNullOrWhiteSpace(testCase.Id))
-                    report.Add(testCase.Id, null, null, "TestCase", "TestCase id must be non-empty.");
+                    report.Add(testCase.Id, null, null, "TestCase", "TestCase id must be non-empty.",
+                        testCase.LineNumber, testCase.LinePosition, "请为 <TestCase> 指定非空 id 属性。");
                 else if (!caseIds.Add(testCase.Id))
-                    report.Add(testCase.Id, null, null, "TestCase", "Duplicate TestCase id '" + testCase.Id + "'.");
+                    report.Add(testCase.Id, null, null, "TestCase", "Duplicate TestCase id '" + testCase.Id + "'.",
+                        testCase.LineNumber, testCase.LinePosition, "同一 TestPlan 内每个 <TestCase> 的 id 必须唯一。");
 
                 foreach (TestPlanPhase phase in new[]
                 {
@@ -64,7 +67,9 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
             {
                 report.Add(caseId, phase.ToString(), stepIndex, step.ElementName,
                     "Unknown element <" + step.ElementName +
-                    "> in TestCase '" + caseId + "'.");
+                    "> in TestCase '" + caseId + "'.",
+                    step.LineNumber, step.LinePosition,
+                    "请使用 find-step 或 harness_find_step 查询可用步骤名，确认大小写拼写无误。");
                 foreach (TestStepModel child in step.Children)
                     ValidateStep(registry, caseId, child, false, phase, stepIndex, report);
                 return;
@@ -137,7 +142,8 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
                 step);
 
             foreach (string error in errors)
-                report.Add(caseId, phase.ToString(), stepIndex, step.ElementName, error);
+                report.Add(caseId, phase.ToString(), stepIndex, step.ElementName, error,
+                    step.LineNumber, step.LinePosition, SuggestForStepError(step.ElementName, error));
 
             ValidateChildren(registry, caseId, step, spec, phase, stepIndex, report);
         }
@@ -157,7 +163,9 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
                 {
                     report.Add(caseId, phase.ToString(), stepIndex, step.ElementName,
                         "Element <" + step.ElementName +
-                        "> does not allow child elements in TestCase '" + caseId + "'.");
+                        "> does not allow child elements in TestCase '" + caseId + "'.",
+                        step.LineNumber, step.LinePosition,
+                        "请移除 <" + step.ElementName + "> 内的子节点，参数应通过属性传入。");
                 }
                 foreach (TestStepModel child in step.Children)
                     ValidateStep(registry, caseId, child, false, phase, stepIndex, report);
@@ -194,7 +202,9 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
                         : "child";
                     report.Add(caseId, phase.ToString(), stepIndex, child.ElementName,
                         "Unsupported <" + step.ElementName + "> " + role +
-                        " <" + child.ElementName + "> in TestCase '" + caseId + "'.");
+                        " <" + child.ElementName + "> in TestCase '" + caseId + "'.",
+                        child.LineNumber, child.LinePosition,
+                        "请使用 find-step 查询 <" + step.ElementName + "> 支持的子节点/谓词类型。");
                     if (!registered) continue;
                 }
 
@@ -342,10 +352,25 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
                     {
                         report.Add(testCase.Id, phase.ToString(), index + 1, step.ElementName,
                             "Duplicate result variable '" + result +
-                            "' in TestCase '" + testCase.Id + "'.");
+                            "' in TestCase '" + testCase.Id + "'.",
+                            step.LineNumber, step.LinePosition,
+                            "请为该步骤改用新的 result 变量名，避免与同用例前面步骤重复。");
                     }
                 }
             }
+        }
+
+        private static string SuggestForStepError(string elementName, string error)
+        {
+            if (error.StartsWith("Unknown attribute ", StringComparison.Ordinal))
+                return "请使用 find-step " + elementName + " 核对允许的属性名，并移除多余属性。";
+            if (error.StartsWith("Missing required attribute ", StringComparison.Ordinal))
+                return "请使用 find-step " + elementName + " 查看必填属性列表并补齐。";
+            if (error.StartsWith("Predicate <", StringComparison.Ordinal))
+                return "请将谓词 <" + elementName + "> 放入 <WaitUntil> 元素内部。";
+            if (error.IndexOf("malformed variable reference", StringComparison.Ordinal) >= 0)
+                return "变量引用格式应为 $var 或 $var.prop（不支持函数或下标表达式）。";
+            return null;
         }
 
         internal static bool TryParseBool(string raw, out bool value)
@@ -410,7 +435,15 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
             }
         }
 
-        public void Add(string caseId, string phase, int? stepIndex, string element, string message)
+        public void Add(
+            string caseId,
+            string phase,
+            int? stepIndex,
+            string element,
+            string message,
+            int? lineNumber = null,
+            int? linePosition = null,
+            string suggestion = null)
         {
             Add(new TestPlanValidationError
             {
@@ -418,7 +451,10 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
                 Phase = phase,
                 StepIndex = stepIndex,
                 Element = element,
-                Message = message
+                Message = message,
+                LineNumber = lineNumber,
+                LinePosition = linePosition,
+                Suggestion = suggestion
             });
         }
 
@@ -443,6 +479,9 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
                 row.Add("stepIndex", JsonValue.FromObject(error.StepIndex));
                 row.Add("element", error.Element);
                 row.Add("message", error.Message);
+                if (error.LineNumber.HasValue) row.Add("line", error.LineNumber.Value);
+                if (error.LinePosition.HasValue) row.Add("column", error.LinePosition.Value);
+                if (!string.IsNullOrEmpty(error.Suggestion)) row.Add("suggestion", error.Suggestion);
                 rows.Add(row);
             }
             output.Add("errors", rows);

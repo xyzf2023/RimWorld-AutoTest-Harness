@@ -200,6 +200,13 @@
         <member name="T:RimWorldAutoTestHarness.Cases.IExplicitOnlyAutoTestCase">
             <summary>标记仅能按用例标识显式执行的用例；全选模式会排除这些用例。</summary>
         </member>
+        <member name="T:RimWorldAutoTestHarness.Cases.ModSmokeAuditCase">
+            <summary>
+            免写用例的内置自动冒烟巡检：验证当前 Profile 下游戏进入 Playing、推进 60 tick 无卡死、
+            统计各活跃 MOD 加载的 Def 清单、执行全域静默 Def 故障自检（成本表与配方完整性），
+            并核对运行窗口内无新增错误日志。
+            </summary>
+        </member>
         <member name="T:RimWorldAutoTestHarness.Cases.PlayerHomeWealth">
             <summary>单个玩家家园的财富样本。</summary>
             <param name="MapId">所属地图的稳定标识。</param>

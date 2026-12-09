@@ -97,6 +97,7 @@ public sealed partial class AutomationService
             record = RecordSummary(value.GetProperty("record")), directory = value.GetProperty("directory"),
             artifacts, framePerformance = Bounded(value.GetProperty("framePerformance")),
             savePerformance = value.GetProperty("savePerformance"),
+            logSummary = TryProperty(value, "logSummary", out JsonElement logs) ? Bounded(logs) : null,
             files = value.GetProperty("files"), errors = value.GetProperty("errors"),
             storageOffline = !Bool(value.GetProperty("storage"), "online"), reason = StorageReason(value)
         };
@@ -172,7 +173,7 @@ public sealed partial class AutomationService
                         if (!TryProperty(step, "status", out JsonElement status) || status.ValueKind != JsonValueKind.String || status.GetString() is not ("FAIL" or "ERROR")) continue;
                         total++;
                         if (items.Count >= 20) continue;
-                        var summary = Select(step, "phase", "index", "element", "status", "errorKind", "message");
+                        var summary = Select(step, "phase", "index", "element", "line", "column", "status", "errorKind", "message", "suggestion");
                         summary["caseId"] = TryProperty(testCase, "id", out JsonElement caseId) ? Bounded(caseId) : null;
                         summary.TryAdd("phase", phase);
                         summary.TryAdd("errorKind", null);

@@ -60,6 +60,11 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
                     testCase.Assert.Count + testCase.Cleanup.Count;
             }
 
+            JsonArray runtimeChecks = new JsonArray();
+            runtimeChecks.Add(JsonValue.FromObject("静态校验仅验证 XML 语法、步骤规格、变量名与启动模式，不证明游戏内行为通过。"));
+            runtimeChecks.Add(JsonValue.FromObject("被测 MOD 实际加载、DefName/ThingDef 存在性及 Harmony 补丁生效需在游戏运行时核对。"));
+            runtimeChecks.Add(JsonValue.FromObject("小人寻路、战斗/工作 AI、tick 推进与存读档状态需以实机运行证据为准。"));
+
             JsonObject output = new JsonObject();
             output.Add("ok", true);
             output.Add("command", "test-plan-validate");
@@ -68,6 +73,7 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
             output.Add("stepCount", stepCount);
             output.Add("recommendedLaunchMode", requirement.RecommendedLaunchMode);
             output.Add("graphicsRequirement", requirement.GraphicsRequirement);
+            output.Add("runtimeChecks", runtimeChecks);
             return new PlanToolResult(0, output.ToJsonString());
         }
 

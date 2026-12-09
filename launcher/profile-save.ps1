@@ -5,6 +5,7 @@ param(
     [string]$ProfilePath = (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) '..\LocalLow\Ludeon Studios\RimWorld by Ludeon Studios'),
     [string]$WorkshopPath = '',
     [string[]]$ModSource = @(),
+    [bool]$AllowLinkedModSource = $true,
     [ValidateSet('NoWindow','Foreground')]
     [string]$LaunchMode = 'NoWindow',
     [switch]$BuildHarness,
@@ -30,7 +31,7 @@ $SavePath = Resolve-LauncherProfileFileSystemPath $SavePath
 Assert-LauncherProfileFile $SavePath -Required
 
 & (Join-Path $PSScriptRoot 'run-tests.ps1') -RimWorldPath $RimWorldPath -ProfilePath $ProfilePath -SavePath $SavePath `
-    -WorkshopPath $WorkshopPath -ModSource $ModSource -BuildHarness:$BuildHarness -DeepSaveProfile:$Deep `
+    -WorkshopPath $WorkshopPath -ModSource $ModSource -AllowLinkedModSource:$AllowLinkedModSource -BuildHarness:$BuildHarness -DeepSaveProfile:$Deep `
     -LaunchMode $LaunchMode -Offline -StartupTimeoutSeconds 300
 $code = Get-Variable -Name LASTEXITCODE -ErrorAction SilentlyContinue
 exit $(if ($null -ne $code -and $null -ne $code.Value) { [int]$code.Value } else { 0 })

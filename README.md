@@ -13,7 +13,8 @@
 
 ## 它能做什么
 
-- **两种写法**：C# 用例适合复杂逻辑；XML 计划不必写代码，适合常规检查。
+- **两种写法**：C# 用例适合复杂逻辑；XML 计划不必写代码，支持 `<Matrix>` 参数矩阵展开，适合常规检查与批量对照。
+- **一键冒烟巡检**：内置 `Harness.Smoke.ModAudit`，无需编写用例即可验证进图、推进 60 tick、统计活跃 MOD 定义、执行成本表/配方全域静默自检并核对无新增报错。
 - **后台运行**：纯逻辑测试无窗口运行，需要画面时也能离屏截图和测量帧性能。
 - **常驻会话**：游戏只启动一次，就能反复跑计划，每次可以复位回干净的基线。
 - **开局预设**：一份 JSON 就能生成指定的地图、物资、技能和研究进度。
@@ -69,7 +70,7 @@ $env:RIMWORLD_DIR = 'C:\Program Files (x86)\Steam\steamapps\common\RimWorld'
 | 想做的事 | 去哪里看 |
 | --- | --- |
 | 给自己的 MOD 写 C# 用例 | [第三方用例示例](examples/ThirdPartyCase/README.md) · [接入步骤](docs/AGENT_GUIDE.md#业务-mod-的-c-用例) |
-| 写 XML 测试计划 | [查找可用步骤](docs/AGENT_GUIDE.md#离线查找-xml-步骤) · [XML 语法](docs/TEST_PLAN_XML_V1.md) |
+| 写 XML 测试计划 | [查找可用步骤](docs/AGENT_GUIDE.md#离线查找-xml-步骤) · [XML 语法](docs/TEST_PLAN_XML_V1.md) · [XML 编写 Skill](.agents/skills/rimworld-xml-test-authoring/SKILL.md) |
 | 游戏不关、反复跑计划 | [常驻会话](docs/AGENT_GUIDE.md#在常驻会话运行-xml-计划) |
 | 快速搭一个测试场景 | [开局预设](docs/AGENT_GUIDE.md#用预设准备测试场景) |
 | 找出存档卡顿的原因 | [存档性能分析](docs/AGENT_GUIDE.md#测量现有存档的性能) |
@@ -87,6 +88,8 @@ $env:RIMWORLD_DIR = 'C:\Program Files (x86)\Steam\steamapps\common\RimWorld'
 | 离屏 UI 与截图（NoWindow） | ✅ 已实测 | 操作工作页，1280 × 720 截图；前台模式（Foreground）用于观察 |
 | 隐藏窗口 UI（HiddenUI） | ⏳ 待验收 | 1.7 实机尚未验收 |
 | 常驻会话与开局预设 | ✅ 已实测 | 会话复用与同进程复位；Biotech 预设（60 × 60 地板、125 钢、两台搬运机械体）及回档身份 |
+| XML 矩阵与校验诊断 | 🟡 离线验证 | 支持 `<Matrix>` 批量展开、报错行号/修复建议、运行时边界提示与证据日志摘要 |
+| 一键冒烟巡检与联接来源 | ⏳ 待验收 | `Harness.Smoke.ModAudit`（含成本表/配方静默自检）与默认开启的 `-AllowLinkedModSource` 已实现并通过编译/离线验证，待实机验收 |
 | 帧性能与运行监听 | 🟡 已接入 | 可对比已知良好基线，监听覆盖挂起查询、恢复和退出（[参考](docs/test-plan/performance.md)） |
 | 尸体与禁用状态步骤 | ✅ 已实测 | rev1195 实机纯 XML 计划通过（[步骤](docs/test-plan/corpses.md)） |
 | 通用游戏观察 | 🟡 离线验证 | 事件排程、气体、任务信号、社会关系、派系外交等已接入；实机待验收 |

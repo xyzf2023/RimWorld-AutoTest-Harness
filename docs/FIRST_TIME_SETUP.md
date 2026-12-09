@@ -120,3 +120,14 @@ if ($LASTEXITCODE -ne 0) { throw "首次自测未通过，退出码 $LASTEXITCOD
 - 若客户端不支持 MCP 或用户暂不接入，再回退到 [代理操作手册](AGENT_GUIDE.md) 中的命令行入口。
 
 详细说明见 [MCP 服务文档](MCP_SERVER.md)。
+
+---
+
+## 第五步（推荐询问）：按需安装全局 XML 编写 Skill
+
+配完 MCP 后，如果用户未来会在**其他业务 MOD 仓库**中让 AI 编写或校验 XML 测试计划，仅靠本仓库内的 `.agents/skills/rimworld-xml-test-authoring/SKILL.md` 无法在其他仓库自动触发。此时应**主动询问用户是否将该 Skill 安装到本机全局 Skill 目录**：
+
+1. **先确认客户端支持情况与目标路径**：不同 AI 客户端的全局 Skill 目录不同（例如 Antigravity 为 `~/.gemini/config/skills/`，Claude Code 为 `~/.claude/skills/`，Codex 为 `~/.codex/skills/`，实际以当前客户端规范为准）；
+2. **征得用户明确同意后再复制**：向用户说明将把仓库内的 `.agents/skills/rimworld-xml-test-authoring` 复制到对应的全局目录，**用户同意后才可执行复制**；
+3. **收益说明**：安装后，AI 在任意 MOD 仓库编写 XML 测试时都会自动按“查步骤 → 编写 → 离线校验”的流程操作，并强制遵守**“未经用户明确授权禁止主动启动游戏或运行测试”**的红线；
+4. 若当前客户端不支持全局 Skill 或用户暂不安装，直接跳过即可，不要擅自写入工作区外目录。

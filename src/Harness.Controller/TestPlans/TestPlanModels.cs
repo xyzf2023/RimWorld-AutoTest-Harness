@@ -33,11 +33,16 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
         public int? StepIndex;
         public string Element;
         public string Message;
+        public int? LineNumber;
+        public int? LinePosition;
+        public string Suggestion;
     }
 
     internal sealed class TestCaseModel
     {
         public string Id;
+        public int? LineNumber;
+        public int? LinePosition;
         public List<TestStepModel> Arrange = new List<TestStepModel>();
         public List<TestStepModel> Act = new List<TestStepModel>();
         public List<TestStepModel> Assert = new List<TestStepModel>();
@@ -65,6 +70,8 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
     {
         public string ElementName;
         public TestPlanPhase Phase;
+        public int? LineNumber;
+        public int? LinePosition;
         public Dictionary<string, string> Attributes = new Dictionary<string, string>(StringComparer.Ordinal);
         public List<TestStepModel> Children = new List<TestStepModel>();
     }

@@ -51,6 +51,28 @@ $wait.satisfied
 
 引用只支持 identifier + property path；不支持函数、数组索引、表达式或动态代码。重复 result 名在启动 Runtime 前静态拒绝。
 
+### 参数矩阵（`<Matrix>`）
+
+在 `<TestCase>` 下可添加可选的 `<Matrix>` 节点，以 `<Row name="..." ... />` 声明多组参数，并在步骤属性中用 `{{参数名}}` 引用：
+
+```xml
+<TestCase id="Harness.Xml.Matrix.Example">
+  <Matrix>
+    <Row name="alive" probePath="Dead" expected="false" />
+    <Row name="notDowned" probePath="Downed" expected="false" />
+  </Matrix>
+  <Arrange>
+    <FindPawn result="pawn" first="true" />
+    <ReadProbe root="pawn" pawn="$pawn" path="{{probePath}}" policy="Core" result="state" />
+  </Arrange>
+  <Assert>
+    <AssertEquals actual="$state.value" expected="{{expected}}" />
+  </Assert>
+</TestCase>
+```
+
+解析阶段会将每条 `<Row>` 静态展开为独立用例（ID 形如 `Harness.Xml.Matrix.Example[alive]`，单用例上限 100 行）。静态校验失败时会附带 XML 行号、列号与修复建议；校验通过时同时返回 `runtimeChecks`，提示仍须由实机运行验证的边界。完整示例见 [matrix-valid.xml](../examples/testplans/matrix-valid.xml)。
+
 ## 8. Generalized WaitUntil（M2.6-D）
 
 ```xml

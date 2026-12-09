@@ -15,6 +15,68 @@ function Assert-PoolInputDirectory([string]$Path) {
     }
 }
 
+# 显式启用 -AllowLinked 时，仅将业务 MOD 来源的联接/符号链接解析为规范实体目录，后续仍走全量实文件校验与快照复制。
+function Resolve-PoolModSourcePath([string]$Path, [switch]$AllowLinked) {
+    if ([string]::IsNullOrWhiteSpace($Path)) { throw 'ModSource requires a nonempty package directory.' }
+    $full = [IO.Path]::GetFullPath($Path)
+    if (-not $AllowLinked) { return $full }
+    if (-not [IO.Directory]::Exists($full)) { throw "ModSource directory was not found: $full" }
+    if (-not ('RathPool.FinalPathResolver' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+
+namespace RathPool
+{
+    public static class FinalPathResolver
+    {
+        private const uint FILE_FLAG_BACKUP_SEMANTICS = 0x02000000;
+        private const uint OPEN_EXISTING = 3;
+        private const uint FILE_SHARE_READ = 1;
+        private const uint FILE_SHARE_WRITE = 2;
+        private const uint FILE_SHARE_DELETE = 4;
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern SafeFileHandle CreateFileW(
+            string lpFileName, uint dwDesiredAccess, uint dwShareMode, IntPtr lpSecurityAttributes,
+            uint dwCreationDisposition, uint dwFlagsAndAttributes, IntPtr hTemplateFile);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern uint GetFinalPathNameByHandleW(
+            SafeFileHandle hFile, StringBuilder lpszFilePath, uint cchFilePath, uint dwFlags);
+
+        public static string ResolveDirectory(string path)
+        {
+            using (SafeFileHandle handle = CreateFileW(path, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, IntPtr.Zero, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, IntPtr.Zero))
+            {
+                if (handle.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error(), "无法打开目录句柄以解析联接目标：" + path);
+                var buffer = new StringBuilder(1024);
+                uint length = GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Capacity, 0);
+                if (length == 0) throw new Win32Exception(Marshal.GetLastWin32Error(), "无法解析目录真实路径：" + path);
+                if (length > buffer.Capacity)
+                {
+                    buffer = new StringBuilder((int)length + 1);
+                    length = GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Capacity, 0);
+                    if (length == 0) throw new Win32Exception(Marshal.GetLastWin32Error(), "无法解析目录真实路径：" + path);
+                }
+                string resolved = buffer.ToString();
+                if (resolved.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("不允许将网络共享路径作为 ModSource：" + resolved);
+                if (resolved.StartsWith(@"\\?\", StringComparison.Ordinal))
+                    resolved = resolved.Substring(4);
+                return resolved;
+            }
+        }
+    }
+}
+'@
+    }
+    return [RathPool.FinalPathResolver]::ResolveDirectory($full)
+}
+
 function Get-PoolInputFiles([string]$Source) {
     Assert-PoolInputDirectory $Source
     $pending = [Collections.Generic.Stack[string]]::new()

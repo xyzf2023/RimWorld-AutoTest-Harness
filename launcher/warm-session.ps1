@@ -18,6 +18,7 @@ param(
     [string]$PresetFile = "",
     [switch]$Offline,
     [string[]]$ModSource = @(),
+    [bool]$AllowLinkedModSource = $true,
     [string]$WorkshopPath = ""
 )
 
@@ -1164,7 +1165,7 @@ try {
         }
         $ModSource = @(foreach ($source in $ModSource) {
             if ([string]::IsNullOrWhiteSpace($source)) { throw 'Empty -ModSource path.' }
-            Resolve-PowerShellFileSystemPath $source
+            Resolve-PoolModSourcePath (Resolve-PowerShellFileSystemPath $source) -AllowLinked:$AllowLinkedModSource
         })
         . (Join-Path $PSScriptRoot 'lib/LauncherOfflineWorkshop.ps1')
         $modsConfigPath = Join-Path $profileRoot 'Config\ModsConfig.xml'

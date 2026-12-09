@@ -1298,6 +1298,7 @@ public sealed partial class AutomationService : IDisposable
         var files = new List<object>();
         var errors = new List<string>();
         object? savePerformance = null;
+        object? logSummary = null;
         string? directory = null;
         if (Bool(storage, "online"))
         {
@@ -1331,6 +1332,7 @@ public sealed partial class AutomationService : IDisposable
                 }
                 catch (Exception ex) when (IsInputError(ex)) { errors.Add(name + "：" + ex.Message); }
             }
+            logSummary = BuildLogSummary(directory);
         }
         else errors.Add(OptionalText(storage, "reason") ?? "测试盘离线，仅显示本机运行摘要。");
         JsonElement? result = evidence.TryGetValue("Result.json", out JsonElement standard) ? standard : null;
@@ -1339,7 +1341,108 @@ public sealed partial class AutomationService : IDisposable
         JsonElement? frame = plan.HasValue && TryProperty(plan.Value, "framePerformance", out JsonElement observation) ? observation : null;
         if (stages is null && evidence.TryGetValue("WarmRunEvidence.json", out JsonElement warm) && TryProperty(warm, "launchStages", out JsonElement warmStages)) stages = warmStages;
         return new { record, directory, result, testPlanResult = plan, launchStages = stages, framePerformance = frame,
-            savePerformance, artifacts = evidence, files, errors, storage };
+            savePerformance, logSummary, artifacts = evidence, files, errors, storage };
+    }
+
+    // 流式扫描运行日志，生成有界的红黄字计数与关键样本，避免将整份 Player.log 塞入响应。
+    private object BuildLogSummary(string directory)
+    {
+        const int maxLines = 20000;
+        const long maxBytes = 4 * 1024 * 1024;
+        const int maxSamples = 8;
+
+        string? hitName = null;
+        string? hitPath = null;
+        foreach (string candidate in new[] { "Player.log", "Harness.log" })
+        {
+            string path = paths.Within(directory, candidate);
+            if (File.Exists(path))
+            {
+                hitName = candidate;
+                hitPath = path;
+                break;
+            }
+        }
+
+        if (hitPath is null)
+        {
+            return new { available = false, file = (string?)null, errorCount = 0, warningCount = 0, exceptionCount = 0, scannedLines = 0, truncated = false, samples = Array.Empty<string>() };
+        }
+
+        int errorCount = 0;
+        int warningCount = 0;
+        int exceptionCount = 0;
+        int scannedLines = 0;
+        long scannedBytes = 0;
+        bool truncated = false;
+        var samples = new List<string>(maxSamples);
+
+        try
+        {
+            using var stream = new FileStream(hitPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            string? line;
+            while ((line = reader.ReadLine()) is not null)
+            {
+                scannedLines++;
+                scannedBytes += Encoding.UTF8.GetByteCount(line) + 1;
+                if (scannedLines > maxLines || scannedBytes > maxBytes)
+                {
+                    truncated = true;
+                    break;
+                }
+
+                string trimmed = line.Trim();
+                if (trimmed.Length == 0) continue;
+
+                bool isException = trimmed.Contains("Exception:", StringComparison.Ordinal) ||
+                    trimmed.StartsWith("Exception ", StringComparison.Ordinal) ||
+                    trimmed.Contains("NullReferenceException", StringComparison.Ordinal) ||
+                    trimmed.Contains("MissingMethodException", StringComparison.Ordinal);
+                bool isError = !isException && (
+                    trimmed.StartsWith("[Error]", StringComparison.OrdinalIgnoreCase) ||
+                    trimmed.StartsWith("Error:", StringComparison.OrdinalIgnoreCase) ||
+                    trimmed.Contains(" [Error] ", StringComparison.OrdinalIgnoreCase) ||
+                    trimmed.Contains("XML error:", StringComparison.OrdinalIgnoreCase) ||
+                    trimmed.Contains("Could not resolve cross-reference", StringComparison.OrdinalIgnoreCase));
+                bool isWarning = !isException && !isError && (
+                    trimmed.StartsWith("[Warning]", StringComparison.OrdinalIgnoreCase) ||
+                    trimmed.StartsWith("Warning:", StringComparison.OrdinalIgnoreCase) ||
+                    trimmed.Contains(" [Warning] ", StringComparison.OrdinalIgnoreCase));
+
+                if (isException)
+                {
+                    exceptionCount++;
+                    errorCount++;
+                    if (samples.Count < maxSamples) samples.Add(Short(trimmed, 240));
+                }
+                else if (isError)
+                {
+                    errorCount++;
+                    if (samples.Count < maxSamples) samples.Add(Short(trimmed, 240));
+                }
+                else if (isWarning)
+                {
+                    warningCount++;
+                }
+            }
+        }
+        catch (Exception ex) when (IsInputError(ex))
+        {
+            return new { available = false, file = hitName, errorCount = 0, warningCount = 0, exceptionCount = 0, scannedLines = 0, truncated = false, samples = Array.Empty<string>(), reason = ex.Message };
+        }
+
+        return new
+        {
+            available = true,
+            file = hitName,
+            errorCount,
+            warningCount,
+            exceptionCount,
+            scannedLines,
+            truncated,
+            samples = samples.ToArray()
+        };
     }
 
     private string CheckedRunDirectory(JsonElement storage, string path)

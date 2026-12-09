@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 参数矩阵示例：展开为两个独立用例，分别检查不同探针路径。 -->
+<TestPlan version="1">
+  <TestCase id="Harness.Xml.Matrix.Example">
+    <Matrix>
+      <Row name="alive" probePath="Dead" expected="false" />
+      <Row name="notDowned" probePath="Downed" expected="false" />
+    </Matrix>
+
+    <Arrange>
+      <EnsureGameReady />
+      <Pause value="true" />
+      <FindPawn result="pawn" first="true" />
+      <ReadProbe root="pawn" pawn="$pawn" path="{{probePath}}" policy="Core" result="state" />
+    </Arrange>
+
+    <Assert>
+      <AssertEquals actual="$state.value" expected="{{expected}}" />
+    </Assert>
+
+    <Cleanup>
+    </Cleanup>
+  </TestCase>
+</TestPlan>

@@ -12,10 +12,13 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
         public int Index;
         public string Phase;
         public string Element;
+        public int? LineNumber;
+        public int? LinePosition;
         public string Status;
         public string StartedAtUtc;
         public string EndedAtUtc;
         public string Message;
+        public string Suggestion;
         public string ResultVariable;
         public string ErrorKind;
         public JsonObject ResultSummary;
@@ -159,6 +162,9 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
                         point.Add("stage", step.Phase);
                         point.Add("step", step.Element);
                         point.Add("index", step.Index);
+                        if (step.LineNumber.HasValue) point.Add("line", step.LineNumber.Value);
+                        if (step.LinePosition.HasValue) point.Add("column", step.LinePosition.Value);
+                        if (!string.IsNullOrEmpty(step.Suggestion)) point.Add("suggestion", step.Suggestion);
                         point.Add("evidence", "TestPlanResult.json");
                         if (blocked)
                         {
@@ -241,10 +247,16 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
                 obj.Add("index", step.Index);
                 obj.Add("phase", step.Phase);
                 obj.Add("element", step.Element);
+                if (step.LineNumber.HasValue) obj.Add("line", step.LineNumber.Value);
+                if (step.LinePosition.HasValue) obj.Add("column", step.LinePosition.Value);
                 obj.Add("status", step.Status);
                 obj.Add("startedAtUtc", step.StartedAtUtc);
                 obj.Add("endedAtUtc", step.EndedAtUtc);
                 obj.Add("message", step.Message);
+                if (!string.IsNullOrEmpty(step.Suggestion))
+                {
+                    obj.Add("suggestion", step.Suggestion);
+                }
                 if (!string.IsNullOrEmpty(step.ResultVariable))
                 {
                     obj.Add("resultVariable", step.ResultVariable);

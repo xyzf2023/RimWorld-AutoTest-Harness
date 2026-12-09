@@ -322,6 +322,8 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
                 record.Index = index;
                 record.Phase = phase.ToString();
                 record.Element = step.ElementName;
+                record.LineNumber = step.LineNumber;
+                record.LinePosition = step.LinePosition;
                 record.StartedAtUtc = DateTime.UtcNow.ToString("o");
 
                 if (skipAll)
@@ -428,6 +430,7 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
                     if (ex.Details != null) record.ResultSummary = ex.Details;
                     record.ErrorKind = ex.ErrorKindName;
                     record.Message = ex.Message;
+                    record.Suggestion = SuggestForRuntimeFailure(ex.Kind, step.ElementName);
                     if (ex.Kind == TestPlanErrorKind.AssertionFailed)
                     {
                         record.Status = "FAIL";
@@ -638,6 +641,27 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
         }
 
         // 实时落盘 XML 计划推进进度，供本地控制面板等外部观察者轮询展示；写盘失败不影响计划本身执行。
+        private static string SuggestForRuntimeFailure(TestPlanErrorKind kind, string elementName)
+        {
+            switch (kind)
+            {
+                case TestPlanErrorKind.AssertionFailed:
+                    return "请先核对本用例前置条件是否符合正常游戏流程，再判断是 MOD 真实缺陷还是测试断言误报。";
+                case TestPlanErrorKind.WaitTimeout:
+                    return "条件在超时前未满足，请检查游戏是否暂停、前置动作是否生效或适当延长 timeoutSeconds。";
+                case TestPlanErrorKind.GameTickStalled:
+                    return "游戏 tick 在 watchdog 窗口内未推进，请检查是否意外暂停、卡死或出现死循环异常。";
+                case TestPlanErrorKind.WatchdogInvalidState:
+                    return "启用 tickWatchdogSeconds 时游戏不能处于暂停状态，请先解除暂停再等待。";
+                case TestPlanErrorKind.VariablePropertyNotFound:
+                    return "请核对前序步骤保存的 result 变量名及其属性路径拼写是否正确。";
+                case TestPlanErrorKind.GameUnresponsive:
+                    return "游戏观察链未在预算内响应，请检查 Player.log 是否有严重异常或卡顿死锁。";
+                default:
+                    return "请结合 <" + elementName + "> 所在行号与本轮日志摘要进一步定位根因。";
+            }
+        }
+
         private sealed class ProgressTracker
         {
             private sealed class StepEntry

@@ -29,6 +29,7 @@ param(
     [switch]$Offline,
     [string]$WorkshopPath = "",
     [string[]]$ModSource = @(),
+    [bool]$AllowLinkedModSource = $true,
     [ValidateRange(0,86400)][int]$PoolWaitSeconds = 120
 )
 
@@ -43,6 +44,9 @@ $profileSelection = Resolve-LauncherProfile $repoRoot $Profile $ProfilePath ($PS
 $Profile = $profileSelection.Name
 $ProfilePath = $profileSelection.Path
 $profileRoot = $profileSelection.Root
+if ($AllowLinkedModSource -and $ModSource.Count -gt 0) {
+    $ModSource = @(foreach ($source in $ModSource) { Resolve-PoolModSourcePath $source -AllowLinked })
+}
 if ($PSBoundParameters.ContainsKey('ProfilePath')) { $PSBoundParameters['ProfilePath'] = $ProfilePath }
 $profileSave = $PSBoundParameters.ContainsKey('SavePath')
 if ($DeepSaveProfile -and !$profileSave) { throw '-DeepSaveProfile requires -SavePath.' }
