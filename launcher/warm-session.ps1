@@ -19,7 +19,9 @@ param(
     [switch]$Offline,
     [string[]]$ModSource = @(),
     [bool]$AllowLinkedModSource = $true,
-    [string]$WorkshopPath = ""
+    [string]$WorkshopPath = "",
+    [ValidateSet("", "Standard", "Lightweight")]
+    [string]$ExecutionMode = ""
 )
 
 # Hidden is the legacy spelling for the isolated Windows desktop mode.
@@ -39,15 +41,24 @@ $filesystemHelper = Join-Path $PSScriptRoot "lib/LauncherFileSystem.ps1"
 $controller = Join-Path $repoRoot "bin\controller\RimWorldAutoTestHarness.Controller.exe"
 $buildScript = Join-Path $repoRoot "build.bat"
 . (Join-Path $PSScriptRoot 'lib/PoolLaunchInputs.ps1')
+$effectiveExecutionMode = Resolve-HarnessExecutionMode -RequestedMode $ExecutionMode
+$isLightweight = ($effectiveExecutionMode -eq 'Lightweight')
+if ([string]::IsNullOrWhiteSpace($RimWorldPath)) {
+    $resolvedRimWorld = Resolve-HarnessRimWorldPath -RequestedPath $RimWorldPath
+    if (-not [string]::IsNullOrWhiteSpace($resolvedRimWorld)) {
+        $RimWorldPath = $resolvedRimWorld
+    }
+}
 Assert-LauncherProfileArguments $Profile ($PSBoundParameters.ContainsKey('Profile')) $ProfilePath ($PSBoundParameters.ContainsKey('ProfilePath'))
 $planEvidenceId = $null
 if ($Command -eq 'run') {
     $planEvidenceId = [DateTime]::Now.ToString('yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0,6)
-    Set-HarnessRunSummary $planEvidenceId @{status='Preparing'; session=$SessionName; plan=[IO.Path]::GetFileName($Plan); evidence="runs/WarmRuns/$planEvidenceId"} -New
+    $evidenceRelative = if ($isLightweight) { "lightweight/runs/WarmRuns/$planEvidenceId" } else { "runs/WarmRuns/$planEvidenceId" }
+    Set-HarnessRunSummary $planEvidenceId @{status='Preparing'; session=$SessionName; executionMode=$effectiveExecutionMode; modsLinked=$isLightweight; plan=[IO.Path]::GetFileName($Plan); evidence=$evidenceRelative} -New
     Write-Host "[WarmSession] Plan RunId: $planEvidenceId"
 }
 try {
-$runsRoot = Get-HarnessRunsRoot -ReadOnly:($Command -in 'status','stop')
+$runsRoot = Get-HarnessModeRunsRoot -ExecutionMode $effectiveExecutionMode -ReadOnly:($Command -in 'status','stop')
 $sessionRoot = $runsRoot
 if ($SessionName -ne 'default') {
     if ($SessionName -match '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$') { throw "Invalid session name: $SessionName" }
@@ -140,11 +151,30 @@ function Normalize-TrackedPaths([string[]]$Paths) {
     return @($values | Sort-Object -Unique)
 }
 
+function Get-LightweightModDigest([string]$SourcePath) {
+    # 轻量模式仅检查 About.xml 与程序集 DLL 的大小和修改时间，毫秒级感知重编译变化。
+    $items = New-Object System.Collections.ArrayList
+    $about = Join-Path $SourcePath 'About\About.xml'
+    if ([IO.File]::Exists($about)) {
+        $fi = [IO.FileInfo]::new($about)
+        [void]$items.Add("About.xml|$($fi.Length)|$($fi.LastWriteTimeUtc.Ticks)")
+    }
+    $assembliesRoot = Join-Path $SourcePath '1.7\Assemblies'
+    if (-not [IO.Directory]::Exists($assembliesRoot)) { $assembliesRoot = Join-Path $SourcePath 'Assemblies' }
+    if ([IO.Directory]::Exists($assembliesRoot)) {
+        foreach ($dll in (Get-ChildItem -LiteralPath $assembliesRoot -Filter '*.dll' -File -ErrorAction SilentlyContinue | Sort-Object Name)) {
+            [void]$items.Add("$($dll.Name)|$($dll.Length)|$($dll.LastWriteTimeUtc.Ticks)")
+        }
+    }
+    return ($items -join ';')
+}
+
 function Get-OfflineLaunchFingerprint($Plan) {
     return [ordered]@{
         workshopPath = $Plan.WorkshopPath
         modSources = @(foreach ($source in $ModSource) {
-            [ordered]@{ path=$source; sha256=(Get-PoolPackageDigest $source) }
+            $digest = if ($isLightweight) { Get-LightweightModDigest $source } else { Get-PoolPackageDigest $source }
+            [ordered]@{ path=$source; sha256=$digest }
         })
         modsConfig = (Get-PathFingerprint $Plan.ModsConfigPath)
         startupHook = (Get-PathFingerprint (Join-Path $script:warmArtifactRoot 'offlinehook\RimWorldAutoTestHarness.OfflineStartupHook.dll'))
@@ -249,6 +279,34 @@ function Get-ManagedProcessStatus($Session) {
             ([datetimeoffset]$ownership.processStartTimeUtc).UtcDateTime -ne $actual) {
             return [pscustomobject]@{ Managed=$false; Reason="LauncherOwnershipMismatch"; Process=$process; Pid=$process.Id; ExpectedStartTimeUtc=$expectedIso; ActualStartTimeUtc=$actualIso; DifferenceSeconds=$difference }
         }
+        $ownershipExecMode = [string](Get-OptionalPropertyValue $ownership 'executionMode')
+        if ([string]::IsNullOrWhiteSpace($ownershipExecMode)) { $ownershipExecMode = 'Standard' }
+        if ($ownershipExecMode -eq 'Lightweight') {
+            $steamPath = [string](Get-OptionalPropertyValue $ownership 'steamGamePath')
+            $expectedExe = Join-Path $steamPath 'RimWorld.exe'
+            if ([string]::IsNullOrWhiteSpace($steamPath) -or $process.MainModule.FileName -ne $expectedExe -or
+                [string](Get-OptionalPropertyValue $ownership 'poolGameRoot') -ne $steamPath) {
+                throw 'Lightweight game executable identity differs.'
+            }
+            $lwStorage = Get-HarnessLightweightStorageConfiguration
+            $lwActive = Get-LightweightActiveRecord -ActivePath $lwStorage.ActivePath
+            if ($null -eq $lwActive -or -not $lwActive.IsAlive -or [string]$lwActive.Record.runId -cne [string]$ownership.runId -or
+                [int]$lwActive.Record.gamePid -ne $process.Id) {
+                throw 'Lightweight active lease and game identity differ.'
+            }
+            $workerPid = [int](Get-OptionalPropertyValue $ownership 'poolWorkerPid')
+            $worker = Get-Process -Id $workerPid -ErrorAction Stop
+            $worker.Dispose()
+            return [pscustomobject]@{
+                ExecutionMode='Lightweight'; BaselineFingerprint=''; SlotRoot=''
+                RunId=[string]$ownership.runId; WorkerPid=$workerPid
+                Managed=$true; Reason="Managed"; Process=$process; Pid=$process.Id
+                ExpectedStartTimeUtc=$expectedIso; ActualStartTimeUtc=$actualIso; DifferenceSeconds=$difference
+                LaunchMode=(Get-OptionalPropertyValue $ownership "launchMode")
+                Offline=(Get-OptionalPropertyValue $ownership 'offline')
+                WorkshopPath=[string](Get-OptionalPropertyValue $ownership 'workshopPath')
+            }
+        }
         $number = [int](Get-OptionalPropertyValue $ownership 'poolSlot')
         if ($number -notin 1..16) { throw 'Missing managed pool slot.' }
         $slot = Join-Path (Resolve-PoolLeaseRoot (Join-Path $runsRoot 'game-pool')) "slot-$number"
@@ -266,7 +324,7 @@ function Get-ManagedProcessStatus($Session) {
             if ($lease.WorkerStartTicks -ne [string]$worker.StartTime.ToUniversalTime().Ticks) { throw 'Pool worker identity changed.' }
         } finally { $worker.Dispose() }
         return [pscustomobject]@{
-            BaselineFingerprint=$lease.Fingerprint; SlotRoot=$slot
+            ExecutionMode='Standard'; BaselineFingerprint=$lease.Fingerprint; SlotRoot=$slot
             RunId=$lease.RunId; WorkerPid=$lease.WorkerPid
             Managed=$true; Reason="Managed"; Process=$process; Pid=$process.Id
             ExpectedStartTimeUtc=$expectedIso; ActualStartTimeUtc=$actualIso; DifferenceSeconds=$difference
@@ -330,6 +388,17 @@ function Wait-WarmPoolSlotReleased([string]$SlotRoot, [string]$ExpectedRunId, [i
     }
 }
 
+function Wait-WarmLightweightLeaseReleased([string]$ExpectedRunId, [int]$TimeoutSeconds = 20) {
+    $lwStorage = Get-HarnessLightweightStorageConfiguration
+    $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+    while ([DateTime]::UtcNow -lt $deadline) {
+        $active = Get-LightweightActiveRecord -ActivePath $lwStorage.ActivePath
+        if ($null -eq $active -or -not $active.IsAlive) { return }
+        if (-not [string]::IsNullOrWhiteSpace($ExpectedRunId) -and [string]$active.Record.runId -cne $ExpectedRunId) { return }
+        Start-Sleep -Milliseconds 250
+    }
+}
+
 function Stop-ManagedProcess($Session) {
     $status = Get-ManagedProcessStatus $Session
     if (-not $status.Managed -and $null -ne $status.Process) {
@@ -354,7 +423,11 @@ function Stop-ManagedProcess($Session) {
                 throw "[WarmSession] Ownership re-check failed before force kill (reason=$($recheck.Reason))."
             }
         }
-        Wait-WarmPoolSlotReleased -SlotRoot $status.SlotRoot -ExpectedRunId ([string]$status.RunId) -WorkerPid ([int]$status.WorkerPid)
+        if ((Get-OptionalPropertyValue $status 'ExecutionMode') -eq 'Lightweight') {
+            Wait-WarmLightweightLeaseReleased -ExpectedRunId ([string]$status.RunId)
+        } else {
+            Wait-WarmPoolSlotReleased -SlotRoot $status.SlotRoot -ExpectedRunId ([string]$status.RunId) -WorkerPid ([int]$status.WorkerPid)
+        }
     }
 }
 
@@ -387,6 +460,9 @@ function Stop-ManagedProcessGraceful($Session, [System.Diagnostics.Process]$Proc
 function Resolve-WarmRunController([string]$RunDirectory) {
     if ([IO.Directory]::GetParent([IO.Path]::GetFullPath($RunDirectory)).FullName -ne $runsRoot) { throw "Unexpected run directory: $RunDirectory" }
     $path = Join-Path $RunDirectory 'Tools\controller\RimWorldAutoTestHarness.Controller.exe'
+    if ($isLightweight -and -not [IO.File]::Exists($path)) {
+        $path = Join-Path $script:warmArtifactRoot 'controller\RimWorldAutoTestHarness.Controller.exe'
+    }
     Assert-PoolLeasePath $path
     return $path
 }
@@ -455,17 +531,19 @@ function Build-HarnessIfRequested([string]$RimWorldRoot) {
     $previous = $env:RIMWORLD_DIR
     $previousStage = $env:RATH_BUILD_STAGE_ID
     $previousScope = $env:RATH_BUILD_SCOPE
+    $previousExecMode = $env:RATH_EXECUTION_MODE
     $script:warmStageId = [guid]::NewGuid().ToString('N')
     try {
         $env:RATH_BUILD_STAGE_ID = $script:warmStageId
         $env:RIMWORLD_DIR = $RimWorldRoot
         $env:RATH_BUILD_SCOPE = 'runtime'
+        $env:RATH_EXECUTION_MODE = $effectiveExecutionMode
         # 原生输出只写宿主，避免 Windows PowerShell 5.1 将会话返回值变成对象数组。
         & $buildScript '--no-pause' 2>&1 | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "Harness build failed with exit code $LASTEXITCODE." }
+        $script:warmArtifactRoot = Get-HarnessBuildStagePath $script:warmStageId
     }
-    finally { $env:RIMWORLD_DIR = $previous; $env:RATH_BUILD_STAGE_ID = $previousStage; $env:RATH_BUILD_SCOPE = $previousScope }
-    $script:warmArtifactRoot = Get-HarnessBuildStagePath $script:warmStageId
+    finally { $env:RIMWORLD_DIR = $previous; $env:RATH_BUILD_STAGE_ID = $previousStage; $env:RATH_BUILD_SCOPE = $previousScope; $env:RATH_EXECUTION_MODE = $previousExecMode }
     $script:controller = Join-Path $script:warmArtifactRoot 'controller\RimWorldAutoTestHarness.Controller.exe'
 }
 
@@ -478,6 +556,18 @@ function Assert-OfflineSessionStartup([string]$RunDirectory, [int]$ProcessId, $O
     $rows = Get-Content -LiteralPath (Join-Path $RunDirectory 'PoolMods.json') -Encoding UTF8 -Raw | ConvertFrom-Json
     $packages = @($OfflinePlan.Packages | Where-Object LinkName)
     if (@($rows).Count -ne $packages.Count -or @(Get-ChildItem -LiteralPath $modsPath -Force).Count -ne $rows.Count) { throw 'Pool Mods count changed.' }
+    if ($isLightweight) {
+        foreach ($package in $packages) {
+            $linkPath = Join-Path $modsPath $package.LinkName
+            $row = @($rows | Where-Object packageId -eq $package.PackageId)
+            $item = Get-Item -LiteralPath $linkPath -Force -ErrorAction Stop
+            if ($row.Count -ne 1 -or $row[0].loadedPath -ne $linkPath -or -not [bool](Get-OptionalPropertyValue $row[0] 'linked') -or
+                $item.LinkType -ne 'Junction' -or -not [IO.Directory]::Exists($linkPath)) {
+                throw "Lightweight offline MOD junction invalid: $($package.PackageId)"
+            }
+        }
+        return
+    }
     foreach ($package in $packages) {
         $copy = Join-Path $modsPath $package.LinkName
         $source = if ($package.PackageId -eq 'xyzf.rimworldautotestharness') { Join-Path $RunDirectory 'Tools\RimWorldAutoTestHarness' } else { $package.Path }
@@ -494,6 +584,9 @@ function Test-SessionReusable($Session, [string]$RimWorldRoot, [string]$ProfileN
     if ($null -eq $Session) { return [pscustomobject]@{ Reusable = $false; Reason = "SessionManifestMissing" } }
     $version = Get-OptionalPropertyValue $Session "version"
     if ($null -eq $version -or [int]$version -ne $sessionManifestVersion) { return [pscustomobject]@{ Reusable = $false; Reason = "SessionVersionChanged" } }
+    $recordedExecMode = [string](Get-OptionalPropertyValue $Session 'executionMode')
+    if ([string]::IsNullOrWhiteSpace($recordedExecMode)) { $recordedExecMode = 'Standard' }
+    if ($recordedExecMode -ne $effectiveExecutionMode) { return [pscustomobject]@{ Reusable = $false; Reason = 'ExecutionModeChanged' } }
     $recordedMode = [string](Get-OptionalPropertyValue $Session "launchMode")
     if ($recordedMode -notin @("Headless", "NoWindow", "Foreground", "HiddenUI")) { return [pscustomobject]@{ Reusable = $false; Reason = "LaunchModeUnknown" } }
     if ($recordedMode -ne $RequestedMode) { return [pscustomobject]@{ Reusable = $false; Reason = "LaunchModeChanged" } }
@@ -660,7 +753,7 @@ function Invoke-WarmLauncher([string]$RimWorldRoot, [string]$ProfileName, [strin
     $words = @($launcher, $RimWorldRoot, $profileValue, $EnvironmentName, $LaunchModeName) | ForEach-Object {
         "'" + [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($_) + "'"
     }
-    $invoke = ('    & {0} -RimWorldPath {1} ' + $profileArgument + ' {2} -EnvironmentProfile {3} -LaunchMode {4} -NoAutoExit') -f $words
+    $invoke = ('    & {0} -RimWorldPath {1} ' + $profileArgument + ' {2} -EnvironmentProfile {3} -LaunchMode {4} -ExecutionMode ' + $effectiveExecutionMode + ' -NoAutoExit') -f $words
     if ($ModSource.Count) {
         $literalPaths = @($ModSource | ForEach-Object { "'" + [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($_) + "'" })
         $invoke += " -ModSource @(" + ($literalPaths -join ',') + ")"
@@ -781,13 +874,18 @@ function Start-NewSession([string]$RimWorldRoot, [string]$ProfileName, [string]$
         $normalizedPaths = @(Normalize-TrackedPaths $Paths)
         $loadedFingerprint = Get-CurrentFingerprint $ProfileName $normalizedPaths $OfflineFingerprint -ProfilePath $ProfilePath
         $probePolicyDirectory = Join-Path $runDirectory 'Tools\RimWorldAutoTestHarness\1.7\Assemblies\ProbePolicies'
-        $loadedPolicyFiles = @(Get-PoolInputFiles $probePolicyDirectory | Where-Object Name -ne 'Core.xml')
+        if ($isLightweight -and -not [IO.Directory]::Exists($probePolicyDirectory)) {
+            $probePolicyDirectory = Join-Path $harnessModSource '1.7\Assemblies\ProbePolicies'
+        }
+        $loadedPolicyFiles = if ([IO.Directory]::Exists($probePolicyDirectory)) { @(Get-PoolInputFiles $probePolicyDirectory | Where-Object Name -ne 'Core.xml') } else { @() }
         $loadedProbePolicies = @(Get-ProbePolicyFileFingerprints $loadedPolicyFiles)
         if ((ConvertTo-Json -InputObject $loadedProbePolicies -Compress) -cne (ConvertTo-Json -InputObject $loadedFingerprint.profileProbePolicies -Compress)) {
             throw 'WarmSession profile Probe policies changed during startup. Retry after the profile files are stable.'
         }
         $session = [ordered]@{
             version = $sessionManifestVersion
+            executionMode = $effectiveExecutionMode
+            modsLinked = $isLightweight
             buildStageId = $script:warmStageId
             sessionId = [Guid]::NewGuid().ToString("N")
             state = "READY"
@@ -923,7 +1021,7 @@ function Reset-Session($Session) {
 
 function Save-RunEvidence($Session, [string]$PlanPath, [string]$ControllerOutput, [int]$ExitCode,
     [string]$ResultJson, [string]$AttemptId, [string]$EvidenceFailure, [string]$EvidenceId) {
-    $null = Get-HarnessRunsRoot -ReadOnly
+    $null = Get-HarnessModeRunsRoot -ExecutionMode $effectiveExecutionMode -ReadOnly
     $directory = Join-Path $warmEvidenceRoot $EvidenceId
     Assert-PoolInputDirectory $directory
     $runDirectory = [string]$Session.launcherRunDirectory
@@ -955,6 +1053,8 @@ function Save-RunEvidence($Session, [string]$PlanPath, [string]$ControllerOutput
         version = 1
         createdAtUtc = [DateTime]::UtcNow.ToString("o")
         sessionId = [string]$Session.sessionId
+        executionMode = $effectiveExecutionMode
+        modsLinked = $isLightweight
         launcherRunDirectory = $runDirectory
         launchStages = Read-HarnessLaunchSnapshot -RunDirectory $runDirectory -GamePid $Session.pid
         attemptId = $AttemptId
@@ -989,9 +1089,9 @@ function Run-PlanInSession([string]$RimWorldRoot, [string]$ProfileName, [string]
     }
     $runDirectory = [string]$session.launcherRunDirectory
     $launchId = [IO.DirectoryInfo]::new($runDirectory).Name
-    if ([IO.Path]::GetDirectoryName($runDirectory) -ne (Get-HarnessRunsRoot -ReadOnly)) { throw "常驻会话运行目录与测试盘不符：$runDirectory" }
+    if ([IO.Path]::GetDirectoryName($runDirectory) -ne (Get-HarnessModeRunsRoot -ExecutionMode $effectiveExecutionMode -ReadOnly)) { throw "常驻会话运行目录与测试盘不符：$runDirectory" }
     $sourceSummary = Read-HarnessRunSummary $launchId
-    Set-HarnessRunSummary $EvidenceId @{status='Running'; launcherRunId=$launchId; profile=$ProfileName; profilePath=$ProfilePath; profileSourcePath=(Get-LauncherProfileRoot $repoRoot $ProfileName $ProfilePath); slot=$sourceSummary.slot; gameVersion=$sourceSummary.gameVersion; dependencies=$sourceSummary.dependencies; gameFingerprint=$sourceSummary.gameFingerprint}
+    Set-HarnessRunSummary $EvidenceId @{status='Running'; executionMode=$effectiveExecutionMode; modsLinked=$isLightweight; launcherRunId=$launchId; profile=$ProfileName; profilePath=$ProfilePath; profileSourcePath=(Get-LauncherProfileRoot $repoRoot $ProfileName $ProfilePath); slot=$sourceSummary.slot; gameVersion=$sourceSummary.gameVersion; dependencies=$sourceSummary.dependencies; gameFingerprint=$sourceSummary.gameFingerprint}
     foreach ($name in @("TestPlanResult.json", "RuntimeHealth.json", "RuntimeTelemetry.jsonl")) {
         $path = Join-Path $runDirectory $name
         if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
@@ -1162,14 +1262,18 @@ try {
         }
     }
 
-    if ($Command -ne 'stop' -and [string]::IsNullOrWhiteSpace($RimWorldPath)) { throw "RimWorldPath is required. Pass -RimWorldPath or set RIMWORLD_DIR." }
+    if ($Command -ne 'stop' -and [string]::IsNullOrWhiteSpace($RimWorldPath)) { throw "RimWorldPath is required. Pass -RimWorldPath, set RIMWORLD_DIR, or configure it via launcher/configure-mode.ps1." }
     $RimWorldPath = Resolve-PowerShellFileSystemPath $RimWorldPath
     if ($Command -ne 'stop') {
-        [void](Get-HarnessGameExecutable $RimWorldPath)
-        [void](Get-PoolSteamState $RimWorldPath)
-        if ($manifest) {
-            $identity = Get-ManagedProcessStatus $manifest
-            if ($identity.Managed) { Assert-WarmSteamBaseline $RimWorldPath $identity }
+        if ($isLightweight) {
+            [void](Get-LightweightGameInfo -SteamGamePath $RimWorldPath)
+        } else {
+            [void](Get-HarnessGameExecutable $RimWorldPath)
+            [void](Get-PoolSteamState $RimWorldPath)
+            if ($manifest) {
+                $identity = Get-ManagedProcessStatus $manifest
+                if ($identity.Managed) { Assert-WarmSteamBaseline $RimWorldPath $identity }
+            }
         }
     }
 
@@ -1246,7 +1350,9 @@ try {
                 Test-SessionReusable $manifest $RimWorldPath $Profile $EnvironmentProfile $paths $LaunchMode $startPreset $offlinePlan -ProfilePath $ProfilePath
             }
             $recordedMode = [string](Get-OptionalPropertyValue $manifest "launchMode")
-            Write-Host "[WarmSession] sessionId=$($manifest.sessionId) PID=$($manifest.pid) state=$($manifest.state) environment=$manifestEnvironment launchMode=$recordedMode requestedMode=$LaunchMode offline=$manifestOffline requestedOffline=$([bool]$Offline) reusable=$($check.Reusable) reason=$($check.Reason) resetCount=$($manifest.resetCount)"
+            $recordedExecMode = [string](Get-OptionalPropertyValue $manifest 'executionMode')
+            if ([string]::IsNullOrWhiteSpace($recordedExecMode)) { $recordedExecMode = 'Standard' }
+            Write-Host "[WarmSession] sessionId=$($manifest.sessionId) PID=$($manifest.pid) state=$($manifest.state) executionMode=$recordedExecMode requestedExecutionMode=$effectiveExecutionMode environment=$manifestEnvironment launchMode=$recordedMode requestedMode=$LaunchMode offline=$manifestOffline requestedOffline=$([bool]$Offline) reusable=$($check.Reusable) reason=$($check.Reason) resetCount=$($manifest.resetCount)"
             if ($presetReadFailure) { Write-Host "[WarmSession] $presetReadFailure" }
             exit $(if ($check.Reusable) { 0 } else { 1 })
         }

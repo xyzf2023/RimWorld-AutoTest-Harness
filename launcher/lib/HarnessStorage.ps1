@@ -155,7 +155,31 @@ function Get-HarnessRunsRoot([switch]$ReadOnly) {
 
 function Get-HarnessTaskRoot([Parameter(Mandatory)][string]$Name) {
     if ($Name -notmatch '^[\w-][\w.-]{0,95}$' -or $Name.EndsWith('.') -or $Name -match '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)') { throw '[Storage] 任务名必须是有效的单层目录名。' }
-    $root = [IO.Path]::GetDirectoryName((Get-HarnessRunsRoot))
+    $runtimeModeFile = Join-Path (Get-HarnessRecordsRoot) 'runtime-mode.json'
+    $useLightweightTaskRoot = $false
+    if ($env:RATH_EXECUTION_MODE -eq 'Lightweight') {
+        $useLightweightTaskRoot = $true
+    } elseif ($env:RATH_EXECUTION_MODE -ne 'Standard' -and [IO.File]::Exists($runtimeModeFile)) {
+        try {
+            $modeCfg = [IO.File]::ReadAllText($runtimeModeFile, [Text.UTF8Encoding]::new($false)) | ConvertFrom-Json -ErrorAction Stop
+            if ($modeCfg.PSObject.Properties['executionMode'] -and $modeCfg.executionMode -eq 'Lightweight') {
+                $useLightweightTaskRoot = $true
+            }
+        } catch { }
+    }
+    if ($useLightweightTaskRoot) {
+        $runtimeModeScript = Join-Path $PSScriptRoot 'RuntimeMode.ps1'
+        if ([IO.File]::Exists($runtimeModeScript)) {
+            if (-not (Get-Command Get-HarnessModeRunsRoot -CommandType Function -ErrorAction SilentlyContinue)) {
+                . $runtimeModeScript
+            }
+            $root = [IO.Path]::GetDirectoryName((Get-HarnessModeRunsRoot -ExecutionMode 'Lightweight'))
+        } else {
+            $root = [IO.Path]::GetDirectoryName((Get-HarnessRunsRoot))
+        }
+    } else {
+        $root = [IO.Path]::GetDirectoryName((Get-HarnessRunsRoot))
+    }
     $path = [IO.Path]::Combine($root,'tasks',$Name)
     Assert-HarnessStoragePath $path
     Assert-HarnessStorageWritable $path

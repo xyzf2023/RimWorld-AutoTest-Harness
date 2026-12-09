@@ -1,13 +1,18 @@
-﻿param([Parameter(Mandatory)][ValidatePattern('^\d{8}-\d{6}-[0-9a-f]{6}$')][string]$RunId)
+﻿param(
+    [Parameter(Mandatory)][ValidatePattern('^\d{8}-\d{6}-[0-9a-f]{6}$')][string]$RunId,
+    [ValidateSet('', 'Standard', 'Lightweight')][string]$ExecutionMode = ''
+)
 
 $ErrorActionPreference = 'Stop'
 $global:LASTEXITCODE = 0
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $OutputEncoding = [Text.UTF8Encoding]::new($false)
 $launchStages = $null
+$effectiveExecutionMode = ''
 try {
     . (Join-Path $PSScriptRoot 'PoolLaunchInputs.ps1')
-    $runDirectory = Join-Path (Get-HarnessRunsRoot) $RunId
+    $effectiveExecutionMode = Resolve-HarnessExecutionMode -RequestedMode $ExecutionMode
+    $runDirectory = Join-Path (Get-HarnessModeRunsRoot -ExecutionMode $effectiveExecutionMode) $RunId
     Assert-PoolInputDirectory $runDirectory
     $guard = [IO.File]::Open((Join-Path $runDirectory 'PoolWorker.claim'),'CreateNew','Write','None')
     $guard.Dispose()
@@ -40,7 +45,7 @@ try {
 catch {
     $cause = $_.Exception.Message
     $online = $true
-    try { $null = Get-HarnessRunsRoot -ReadOnly } catch { $online = $false; $cause = $_.Exception.Message }
+    try { $null = Get-HarnessModeRunsRoot -ExecutionMode $effectiveExecutionMode -ReadOnly } catch { $online = $false; $cause = $_.Exception.Message }
     $status = if ($online) { 'Failed' } else { 'Blocked' }
     Set-HarnessRunSummary $RunId @{status=$status; exitCode=2; cause=$cause}
     if ($online -and $launchStages) { Write-HarnessLaunchFailure $launchStages 'POOL_WORKER_FAILED' $cause }

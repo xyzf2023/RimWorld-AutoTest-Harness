@@ -30,7 +30,7 @@ if ($Action -eq 'Launch') {
     }
     $parameterTypes = @{
         RimWorldPath='String'; ProfilePath='String'; EnvironmentProfile='String'
-        LaunchMode='String'; BuildHarness='Switch'; PresetFile='String'
+        LaunchMode='String'; ExecutionMode='String'; BuildHarness='Switch'; PresetFile='String'
         ModSource='StringArray'; WorkshopPath='String'
     }
     if ($request.kind -ceq 'single') {

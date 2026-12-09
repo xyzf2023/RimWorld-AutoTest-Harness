@@ -34,6 +34,7 @@ internal sealed class ToolCatalog(AutomationService automation)
             ["environmentProfile"] = Choice("环境模板；单轮默认 FullVanilla，常驻默认 LeanLocal", "FullVanilla", "LeanLocal", "Preset"),
             ["presetFile"] = Text("Preset 环境所需的既有预设文件绝对路径"),
             ["launchMode"] = Choice("游戏显示模式", "Headless", "NoWindow", "Foreground", "HiddenUI"),
+            ["executionMode"] = Choice("运行模式；省略时沿用本机配置（Standard 标准槽位池 / Lightweight 轻量直连）", "Standard", "Lightweight"),
             ["buildHarness"] = Flag("运行前由标准启动器构建 Harness，默认 false"),
             ["workshopPath"] = Text("可选 Workshop 根目录"), ["modSources"] = Paths("额外 MOD 来源目录")
         };
@@ -66,7 +67,14 @@ internal sealed class ToolCatalog(AutomationService automation)
 
     public static readonly ToolDefinition[] Definitions =
     [
-        Define("harness_environment_status", "只读检查构建工具、测试存储和游戏池状态，不初始化槽位。", new() { ["rimWorldPath"] = Text("可选游戏安装目录") }),
+        Define("harness_environment_status", "只读检查构建工具、运行模式（标准/轻量）、测试存储和游戏池状态，不初始化槽位。", new() { ["rimWorldPath"] = Text("可选游戏安装目录") }),
+        Define("harness_configure_mode", "切换本机运行模式（Standard 标准槽位池 / Lightweight 轻量直连）并可选保存 RimWorld 路径；有活跃测试或常驻会话时拒绝切换。", new()
+        {
+            ["mode"] = Choice("目标运行模式：Standard（标准槽位池）或 Lightweight（轻量直连）", "Standard", "Lightweight"),
+            ["rimWorldPath"] = Text("可选 Steam 游戏安装目录"),
+            ["dataRoot"] = Text("可选轻量模式自定义数据目录；省略时使用默认轻量目录"),
+            ["maxRetainedRuns"] = Number("轻量模式滚动保留的历史运行目录数，默认 10", 1, 500)
+        }, ["mode"], false),
         Define("harness_detect_environment", "只读自动探测本机 Steam 的 RimWorld 1.7 目录、创意工坊（294100）目录，以及玩家默认存档清单与当前启用 MOD 名称。", new() { ["rimWorldPath"] = Text("可选游戏安装目录；省略时优先使用探测结果") }),
         Define("harness_read_save_mods", "只读流式解析 .rws 存档头部，毫秒级返回存档版本与自带 MOD 列表（名称与 packageId），无需加载完整大存档。", new() { ["savePath"] = Text(".rws 存档的本地绝对路径") }, ["savePath"]),
         Define("harness_profile_list", "列出仓库内有效 Profile；外部 Profile 可直接按路径检查。"),
@@ -121,6 +129,7 @@ internal sealed class ToolCatalog(AutomationService automation)
             object result = name switch
             {
                 "harness_environment_status" => await automation.EnvironmentAsync(Optional("rimWorldPath")),
+                "harness_configure_mode" => await Execute("configure-mode", true),
                 "harness_detect_environment" => new { detected = automation.DetectRimWorldInstalls(), player = automation.InspectPlayerSaveEnvironment(Optional("rimWorldPath")) },
                 "harness_read_save_mods" => automation.ReadSaveMods(arguments),
                 "harness_profile_list" => automation.ListProfiles(),

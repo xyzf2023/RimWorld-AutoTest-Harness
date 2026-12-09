@@ -518,7 +518,7 @@
                         "category":  "extended",
                         "requiresGame":  false,
                         "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
-                        "offlineReviewSha256":  "54338E5F66E3B915966C1FE046C52645D5CCD15A0CD3D5B456C714EBD78E7400",
+                        "offlineReviewSha256":  "2DDA7F4800F6CF7A5E93960E0AADE5EEE8CE71794734012268DE6518BB801534",
                         "parameters":  {
                                            "OutputDirectory":  "{output}"
                                        }
@@ -909,6 +909,20 @@
                         "parameters":  {
                                            "OutputFile":  "{output}.json"
                                        }
+                    },
+                    {
+                        "path":  "lightweight-mode-smoke.ps1",
+                        "category":  "fast",
+                        "requiresGame":  false,
+                        "reason":  "核心离线回归（轻量直连模式配置、单进程互斥锁、目录联接与滚动清理保护）",
+                        "offlineReviewSha256":  "2E0D25335D9EDA8D7DF31501EB347218D06B2BF43F313707EB105E760C972296"
+                    },
+                    {
+                        "path":  "lightweight-warm-session-smoke.ps1",
+                        "category":  "fast",
+                        "requiresGame":  false,
+                        "reason":  "核心离线回归（轻量模式常驻会话状态、模式切换识别与活跃目录保护）",
+                        "offlineReviewSha256":  "6ED708F6E274C785406F4D9404DCFBA1201FA9C13F787FCBE93D34AED06FC4AC"
                     }
                 ]
 }

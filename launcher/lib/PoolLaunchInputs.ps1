@@ -1,6 +1,7 @@
 ﻿. (Join-Path $PSScriptRoot 'LauncherResult.ps1')
 . (Join-Path $PSScriptRoot 'LauncherStages.ps1')
 . (Join-Path $PSScriptRoot 'HarnessStorage.ps1')
+. (Join-Path $PSScriptRoot 'RuntimeMode.ps1')
 . (Join-Path $PSScriptRoot 'RunSummary.ps1')
 . (Join-Path $PSScriptRoot 'LauncherProfile.ps1')
 
@@ -277,13 +278,21 @@ function Start-HarnessWorker([string]$HostExe,[string]$HostArguments,[string]$St
 
 function Invoke-PoolWorker($Parameters,[string]$RepoRoot) {
     $runId = [DateTime]::Now.ToString('yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0,6)
+    $requestedMode = if ($Parameters.ContainsKey('ExecutionMode')) { [string]$Parameters['ExecutionMode'] } else { '' }
+    $executionMode = Resolve-HarnessExecutionMode -RequestedMode $requestedMode
+    $isLightweight = ($executionMode -eq 'Lightweight')
     $requested = if ($Parameters['SavePath']) { 'SavePerformance' } elseif ($Parameters['All']) { '*' }
         elseif ($Parameters['Case']) { $Parameters['Case'] } else { 'Harness.SelfTest.Basic' }
-    Set-HarnessRunSummary $runId @{status='Preparing'; requestedCase=$requested; evidence="runs/$runId"} -New
+    $evidenceRelative = if ($isLightweight) { "lightweight/runs/$runId" } else { "runs/$runId" }
+    Set-HarnessRunSummary $runId @{status='Preparing'; requestedCase=$requested; executionMode=$executionMode; modsLinked=$isLightweight; evidence=$evidenceRelative} -New
     try {
-        $runs = Get-HarnessRunsRoot
+        $runs = Get-HarnessModeRunsRoot -ExecutionMode $executionMode
         Assert-PoolInputDirectory $runs
         $runDirectory = (New-Item -Path (Join-Path $runs $runId) -ItemType Directory -ErrorAction Stop).FullName
+        if ($isLightweight) {
+            $lwStorage = Get-HarnessLightweightStorageConfiguration
+            [void](Invoke-LightweightRunCleanup -RunsRoot $runs -MaxRetainedRuns $lwStorage.MaxRetainedRuns -ActivePath $lwStorage.ActivePath -PreserveRunId $runId)
+        }
     } catch {
         Set-HarnessRunSummary $runId @{status='Blocked'; cause=$_.Exception.Message}
         throw
@@ -315,12 +324,13 @@ function Invoke-PoolWorker($Parameters,[string]$RepoRoot) {
             if ($value -is [Management.Automation.SwitchParameter]) { $value = [bool]$value }
             $request[$key] = $value
         }
+        $request['ExecutionMode'] = $executionMode
         $cancelFile = Join-Path $runDirectory 'Cancel.request'
         [IO.File]::WriteAllText((Join-Path $runDirectory 'PoolRequest.json'), ($request | ConvertTo-Json))
         $requestStages.pending = 'startWorker'
         $hostName = if ($PSVersionTable.PSEdition -eq 'Core') { 'pwsh.exe' } else { 'powershell.exe' }
         $workerFile = Join-Path $PSScriptRoot 'PoolLaunchWorker.ps1'
-        $hostArgs = '-NoProfile -NonInteractive -OutputFormat Text -File "' + $workerFile + '" -RunId ' + $runId
+        $hostArgs = '-NoProfile -NonInteractive -OutputFormat Text -File "' + $workerFile + '" -RunId ' + $runId + ' -ExecutionMode ' + $executionMode
         $stdout = Join-Path $runDirectory 'PoolWorker.stdout.log'
         $stderr = Join-Path $runDirectory 'PoolWorker.stderr.log'
         $worker = Start-HarnessWorker (Join-Path $PSHOME $hostName) $hostArgs $stdout $stderr
@@ -344,7 +354,7 @@ function Invoke-PoolWorker($Parameters,[string]$RepoRoot) {
             }
         }
         # 断盘时保留本机回执，禁止在接替同一盘符的设备上读写日志或取消标记。
-        try { $null = Get-HarnessRunsRoot -ReadOnly } catch {
+        try { $null = Get-HarnessModeRunsRoot -ExecutionMode $executionMode -ReadOnly } catch {
             Set-HarnessRunSummary $runId @{status='Blocked'; exitCode=2; cause=$_.Exception.Message}
             throw
         }
@@ -369,7 +379,7 @@ function Invoke-PoolWorker($Parameters,[string]$RepoRoot) {
     finally {
         try {
             if (-not $accepted -and -not $worker.WaitForExit(0)) {
-                $null = Get-HarnessRunsRoot -ReadOnly
+                $null = Get-HarnessModeRunsRoot -ExecutionMode $executionMode -ReadOnly
                 [IO.File]::WriteAllText($cancelFile,'cancel')
             }
         } finally { $worker.Dispose() }

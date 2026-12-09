@@ -80,7 +80,13 @@ public sealed partial class AutomationService : IDisposable
 
     public async Task<object> EnvironmentAsync(string? rimWorldPath)
     {
-        string game = string.IsNullOrWhiteSpace(rimWorldPath) ? Environment.GetEnvironmentVariable("RIMWORLD_DIR") ?? "" : DirectoryPath(rimWorldPath);
+        var storageStatus = new StorageStatus(repoRoot);
+        StorageStatus.RuntimeModeInfo runtimeMode = storageStatus.GetRuntimeMode();
+        string game = !string.IsNullOrWhiteSpace(rimWorldPath)
+            ? DirectoryPath(rimWorldPath)
+            : (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RIMWORLD_DIR"))
+                ? Environment.GetEnvironmentVariable("RIMWORLD_DIR")!
+                : runtimeMode.RimWorldPath);
         Task<JsonElement> storage = StorageAsync(false, game);
         Task<JsonElement> pool = Task.Run(() => new PoolStatus(repoRoot).Get());
         await Task.WhenAll(storage, pool);
@@ -88,16 +94,30 @@ public sealed partial class AutomationService : IDisposable
         {
             repoRoot, rimWorldPath = game,
             controllerAvailable = File.Exists(ControllerPath()),
+            executionMode = runtimeMode.ExecutionMode,
+            runtimeMode = new
+            {
+                executionMode = runtimeMode.ExecutionMode,
+                isConfigured = runtimeMode.IsConfigured,
+                rimWorldPath = runtimeMode.RimWorldPath,
+                lightweightDataRoot = runtimeMode.LightweightDataRoot,
+                lightweightRunsRoot = runtimeMode.LightweightRunsRoot,
+                maxRetainedRuns = runtimeMode.MaxRetainedRuns,
+                lightweightActive = runtimeMode.LightweightActive,
+                lightweightActiveRunId = runtimeMode.LightweightActiveRunId,
+                configPath = runtimeMode.ConfigPath,
+                updatedAtUtc = runtimeMode.UpdatedAtUtc
+            },
             storage = storage.Result, pool = pool.Result,
             processArchitecture = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString(),
             framework = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription
         };
     }
 
-    private Task<JsonElement> StorageAsync(bool writable, string? rimWorldPath = null) => Task.Run(() =>
+    private Task<JsonElement> StorageAsync(bool writable, string? rimWorldPath = null, string? executionModeOverride = null) => Task.Run(() =>
     {
         if (!string.IsNullOrWhiteSpace(rimWorldPath)) rimWorldPath = paths.Validate(rimWorldPath);
-        JsonElement result = new StorageStatus(repoRoot).Get(writable, rimWorldPath);
+        JsonElement result = new StorageStatus(repoRoot).Get(writable, rimWorldPath, executionModeOverride);
         if (writable && !Bool(result, "online"))
             throw new InvalidOperationException(OptionalText(result, "reason") ?? "测试存储不可写。");
         return result;
@@ -363,6 +383,18 @@ public sealed partial class AutomationService : IDisposable
             string dataRoot = paths.Validate(Text(body, "dataRoot"), write: true);
             return PowerShell("configure-storage.ps1", ["-DataRoot", dataRoot], kind, requiresStorage: false);
         }
+        if (kind == "configure-mode")
+        {
+            string mode = Choice(body, "mode", "Standard", "Standard", "Lightweight");
+            var args = new List<string> { "-Mode", mode };
+            string? rimWorld = OptionalText(body, "rimWorldPath");
+            if (rimWorld is not null) args.AddRange(["-RimWorldPath", DirectoryPath(rimWorld)]);
+            string? lwRoot = OptionalText(body, "dataRoot");
+            if (lwRoot is not null) args.AddRange(["-DataRoot", paths.Validate(lwRoot, write: true)]);
+            if (TryProperty(body, "maxRetainedRuns", out _))
+                args.AddRange(["-MaxRetainedRuns", Integer(body, "maxRetainedRuns", 10, 1, 500).ToString(CultureInfo.InvariantCulture)]);
+            return PowerShell("configure-mode.ps1", args, kind, requiresStorage: false);
+        }
         if (kind == "pool")
         {
             string action = Choice(body, "action", "Status", "Status", "InspectSource", "Sync", "Reset", "ForceRelease", "Configure");
@@ -428,6 +460,8 @@ public sealed partial class AutomationService : IDisposable
                 if (preset is not null) parameters["PresetFile"] = ExistingFile(preset);
                 string? mode = OptionalText(body, "launchMode");
                 if (mode is not null) parameters["LaunchMode"] = Choice(body, "launchMode", mode, "Headless", "NoWindow", "Foreground", "HiddenUI");
+                string? execMode = OptionalText(body, "executionMode");
+                if (execMode is not null) parameters["ExecutionMode"] = Choice(body, "executionMode", execMode, "Standard", "Lightweight");
             }
             AddSwitch(parameters, body, "buildHarness", "BuildHarness");
             string? workshop = OptionalText(body, "workshopPath");
@@ -550,7 +584,7 @@ public sealed partial class AutomationService : IDisposable
         var native = await PrepareNativeAsync(body);
         AutomationCommand command = native?.Command ?? BuildCommand(body);
         if (native is null && !File.Exists(paths.Validate(command.Executable))) throw new FileNotFoundException("需要先构建或安装命令工具：" + command.Executable);
-        JsonElement? storageConfiguration = command.RequiresStorage ? await StorageAsync(true, OptionalText(body, "rimWorldPath")) : null;
+        JsonElement? storageConfiguration = command.RequiresStorage ? await StorageAsync(true, OptionalText(body, "rimWorldPath"), OptionalText(body, "executionMode")) : null;
         AutomationWarmIdentity? warmIdentity = null;
         if (command.Kind == "warm" && command.CanCancel && storageConfiguration.HasValue)
         {
@@ -1300,11 +1334,28 @@ public sealed partial class AutomationService : IDisposable
         object? savePerformance = null;
         object? logSummary = null;
         string? directory = null;
-        if (Bool(storage, "online"))
+        string relative = Text(record, "evidence").Replace('\\', '/');
+        bool isLightweightEvidence = relative == "lightweight/runs/" + id || relative == "lightweight/runs/WarmRuns/" + id;
+        bool isStandardEvidence = relative == "runs/" + id || relative == "runs/WarmRuns/" + id;
+        if (!isLightweightEvidence && !isStandardEvidence) throw new ArgumentException("运行证据目录与摘要身份不符。");
+        string? evidenceBaseRoot = null;
+        string mappedRelative = relative;
+        if (isLightweightEvidence)
         {
-            string relative = Text(record, "evidence").Replace('\\', '/');
-            if (relative != "runs/" + id && relative != "runs/WarmRuns/" + id) throw new ArgumentException("运行证据目录与摘要身份不符。");
-            directory = paths.Within(Text(storage, "dataRoot"), relative);
+            StorageStatus.RuntimeModeInfo rm = new StorageStatus(repoRoot).GetRuntimeMode();
+            if (Directory.Exists(rm.LightweightDataRoot))
+            {
+                evidenceBaseRoot = rm.LightweightDataRoot;
+                mappedRelative = relative["lightweight/".Length..];
+            }
+        }
+        else if (Bool(storage, "online"))
+        {
+            evidenceBaseRoot = Text(storage, "dataRoot");
+        }
+        if (evidenceBaseRoot is not null)
+        {
+            directory = paths.Within(evidenceBaseRoot, mappedRelative);
             foreach (string name in EvidenceNames)
             {
                 try
@@ -1538,7 +1589,16 @@ public sealed partial class AutomationService : IDisposable
     private string ControllerPath() => paths.Within(repoRoot, "bin/controller/RimWorldAutoTestHarness.Controller.exe");
     private static object Preview(AutomationCommand command) => new { command = command.Command, executable = command.Executable, arguments = command.Arguments, kind = command.Kind };
     private AutomationProcess GetJob(string id) => jobs.TryGetValue(id, out AutomationProcess? job) ? job : throw new KeyNotFoundException("面板任务不存在或已超过保留上限。");
-    private string GamePath(JsonElement body) => DirectoryPath(OptionalText(body, "rimWorldPath") ?? Environment.GetEnvironmentVariable("RIMWORLD_DIR") ?? throw new ArgumentException("需要 RimWorld 安装路径。"));
+    private string GamePath(JsonElement body)
+    {
+        string? configured = OptionalText(body, "rimWorldPath") ?? Environment.GetEnvironmentVariable("RIMWORLD_DIR");
+        if (string.IsNullOrWhiteSpace(configured))
+        {
+            StorageStatus.RuntimeModeInfo rm = new StorageStatus(repoRoot).GetRuntimeMode();
+            if (!string.IsNullOrWhiteSpace(rm.RimWorldPath)) configured = rm.RimWorldPath;
+        }
+        return DirectoryPath(configured ?? throw new ArgumentException("需要 RimWorld 安装路径。"));
+    }
     private string DirectoryPath(string path) { path = paths.Validate(path); if (!Directory.Exists(path)) throw new DirectoryNotFoundException("目录不存在：" + path); return path; }
     private string ExistingFile(string path) { path = paths.Validate(path); if (!File.Exists(path)) throw new FileNotFoundException("文件不存在：" + path); return path; }
     private string PlanPath(string path) { path = ExistingFile(path); if (!Path.GetExtension(path).Equals(".xml", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("TestPlan 必须为 XML 文件。"); return path; }

@@ -17,7 +17,7 @@ $global:LASTEXITCODE = 0
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $OutputEncoding = [Text.UTF8Encoding]::new($false)
 . (Join-Path $PSScriptRoot 'lib/PoolLaunchInputs.ps1')
-$null = Get-HarnessRunsRoot -ReadOnly
+$null = Get-HarnessModeRunsRoot -ReadOnly
 $ProfilePath = Resolve-LauncherProfileFileSystemPath $ProfilePath
 if (-not $SavePath) {
     $saves = Join-Path $ProfilePath 'Saves'

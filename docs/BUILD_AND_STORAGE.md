@@ -4,13 +4,22 @@
 
 ## 第一次使用
 
-首次使用先绑定专用测试数据目录（空目录，不能与仓库或 Steam 目录重叠）：
+支持两种运行模式（配置保存在 `runs/records/runtime-mode.json`，未配置时默认 `Standard`）：
+
+- **标准槽位池模式（`Standard`，默认）**：首次使用先绑定专用测试数据目录（空目录，不能与仓库或 Steam 目录重叠），再同步 1 号槽位：
 
 ```powershell
 .\launcher\configure-storage.ps1 -DataRoot 'C:\RimWorld-AutoTest-Data'
 ```
 
-- 绑定信息保存在 `runs/records/storage.json`，每次启动自动核对卷身份、可写性与剩余空间；测试盘离线或换盘时暂停任务，不静默回退。
+- **轻量直连模式（`Lightweight`）**：直接运行主盘 Steam 里的 RimWorld（零游戏拷贝、所有 MOD 走目录联接、免工具整份拷贝、默认使用仓库内 `runs/lightweight/` 并滚动保留最近 10 轮、空间门槛降至 256 MiB），无需绑定独立数据盘和同步槽位：
+
+```powershell
+.\launcher\configure-mode.ps1 -Mode Lightweight -RimWorldPath 'C:\Program Files (x86)\Steam\steamapps\common\RimWorld'
+```
+
+- 标准模式绑定信息保存在 `runs/records/storage.json`，每次启动自动核对卷身份、可写性与剩余空间；测试盘离线或换盘时暂停任务，不静默回退。
+- 轻量模式使用单进程互斥锁且绝不向 Steam 主目录写入或清理文件；测试期间避免 Steam 更新游戏，Windows 下常驻会话运行中可能锁住待测 MOD DLL（重编译前需先停会话）。有活跃任务或常驻会话时拒绝切换模式。
 - **临时目录覆盖（可选）**：可在当前进程设置 `RATH_DATA_ROOT`（以及配套的 `RATH_RECORDS_ROOT`）指向独立本地空目录，不改写原绑定；该模式下拒绝执行 `configure-storage.ps1`。
 
 ### 测试数据放在哪里

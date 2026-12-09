@@ -8,26 +8,133 @@ namespace RimWorldAutoTestHarness.Automation;
 internal sealed class StorageStatus(string repoRoot)
 {
     internal sealed record Configuration(string DataRoot, string RunsRoot, string VolumeId, string StoreId, bool Local);
+    internal sealed record RuntimeModeInfo(
+        string ExecutionMode,
+        bool IsConfigured,
+        string RimWorldPath,
+        string LightweightDataRoot,
+        string LightweightRunsRoot,
+        int MaxRetainedRuns,
+        bool LightweightActive,
+        string LightweightActiveRunId,
+        string ConfigPath,
+        string UpdatedAtUtc);
 
-    public JsonElement Get(bool writable, string? rimWorldPath)
+    internal RuntimeModeInfo GetRuntimeMode()
+    {
+        string recordsRoot = RecordsRoot();
+        string configPath = Path.Combine(recordsRoot, "runtime-mode.json");
+        AssertPath(configPath);
+        string executionMode = "Standard";
+        bool isConfigured = false;
+        string savedRimWorld = "";
+        string configuredLwRoot = "";
+        int maxRetained = 10;
+        string updatedAt = "";
+        if (File.Exists(configPath))
+        {
+            using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(configPath));
+            JsonElement root = doc.RootElement;
+            string mode = PropertyText(root, "executionMode");
+            if (mode is "Standard" or "Lightweight") executionMode = mode;
+            isConfigured = true;
+            savedRimWorld = PropertyText(root, "rimWorldPath");
+            configuredLwRoot = PropertyText(root, "lightweightDataRoot");
+            if (int.TryParse(PropertyText(root, "maxRetainedRuns"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int retained) && retained >= 1)
+                maxRetained = retained;
+            updatedAt = PropertyText(root, "updatedAtUtc");
+        }
+        string lwRoot = !string.IsNullOrWhiteSpace(configuredLwRoot)
+            ? LocalPath(configuredLwRoot)
+            : DefaultLightweightDataRoot();
+        string lwRunsRoot = Path.Combine(lwRoot, "runs");
+        (bool lwActive, string lwRunId) = InspectLightweightActive(Path.Combine(lwRoot, "lightweight-active.json"));
+        return new(executionMode, isConfigured, savedRimWorld, lwRoot, lwRunsRoot, maxRetained, lwActive, lwRunId, configPath, updatedAt);
+    }
+
+    private string DefaultLightweightDataRoot()
+    {
+        string? envData = Environment.GetEnvironmentVariable("RATH_DATA_ROOT");
+        if (!string.IsNullOrEmpty(envData)) return Path.Combine(LocalPath(envData), "lightweight");
+        return Path.GetFullPath(Path.Combine(repoRoot, "runs", "lightweight"));
+    }
+
+    private static (bool Active, string RunId) InspectLightweightActive(string activePath)
+    {
+        if (!File.Exists(activePath)) return (false, "");
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(activePath));
+            JsonElement root = doc.RootElement;
+            string runId = PropertyText(root, "runId");
+            bool workerAlive = IsProcessAlive(PropertyText(root, "workerPid"), PropertyText(root, "workerStartTimeUtc"));
+            bool gameAlive = IsProcessAlive(PropertyText(root, "gamePid"), PropertyText(root, "gameStartTimeUtc"));
+            return (workerAlive || gameAlive, workerAlive || gameAlive ? runId : "");
+        }
+        catch { return (false, ""); }
+    }
+
+    private static bool IsProcessAlive(string pidText, string startUtcText)
+    {
+        if (!int.TryParse(pidText, NumberStyles.Integer, CultureInfo.InvariantCulture, out int pid) || pid <= 0) return false;
+        try
+        {
+            using var proc = System.Diagnostics.Process.GetProcessById(pid);
+            if (proc.HasExited) return false;
+            if (string.IsNullOrWhiteSpace(startUtcText)) return true;
+            if (DateTime.TryParse(startUtcText, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTime expected))
+            {
+                return Math.Abs((proc.StartTime.ToUniversalTime() - expected.ToUniversalTime()).TotalSeconds) <= 2.0;
+            }
+            return true;
+        }
+        catch { return false; }
+    }
+
+    public JsonElement Get(bool writable, string? rimWorldPath, string? executionModeOverride = null)
     {
         string? dataRoot = null, runsRoot = null, recordsRoot = null;
         bool online = false;
         string reason = "", mode = "BoundVolume";
+        RuntimeModeInfo runtimeMode = new("Standard", false, "", "", "", 10, false, "", "", "");
+        string effectiveMode = "Standard";
         try
         {
             recordsRoot = RecordsRoot();
-            Configuration config = GetConfiguration();
-            dataRoot = config.DataRoot;
-            runsRoot = config.RunsRoot;
-            if (config.Local) mode = "LocalDirectory";
-            // 启动器在取运行目录时重新读取绑定，避免沿用刚才已变化的配置。
-            config = GetConfiguration();
-            AssertOnline(config);
-            AssertPath(config.RunsRoot);
-            if (writable) AssertWritable(config);
-            runsRoot = config.RunsRoot;
-            online = true;
+            runtimeMode = GetRuntimeMode();
+            effectiveMode = executionModeOverride is "Standard" or "Lightweight" ? executionModeOverride : runtimeMode.ExecutionMode;
+            if (effectiveMode == "Lightweight")
+            {
+                mode = "Lightweight";
+                dataRoot = runtimeMode.LightweightDataRoot;
+                runsRoot = runtimeMode.LightweightRunsRoot;
+                AssertPath(runsRoot);
+                var drive = new DriveInfo(Path.GetPathRoot(dataRoot)!);
+                if (!drive.IsReady) throw new InvalidOperationException("[Lightweight] 轻量数据目录所在磁盘不可用：" + dataRoot);
+                if (writable)
+                {
+                    if (drive.AvailableFreeSpace < 256L * 1024 * 1024)
+                        throw new InvalidOperationException("[Lightweight] 所在磁盘可用空间不足（至少需要 256 MiB）：" + drive.Name);
+                    Directory.CreateDirectory(runsRoot);
+                    ProbeWritable(runsRoot);
+                    ProbeWritable(recordsRoot);
+                }
+                online = true;
+            }
+            else
+            {
+                Configuration config = GetConfiguration();
+                dataRoot = config.DataRoot;
+                runsRoot = config.RunsRoot;
+                if (config.Local) mode = "LocalDirectory";
+                // 启动器在取运行目录时重新读取绑定，避免沿用刚才已变化的配置。
+                config = GetConfiguration();
+                AssertOnline(config);
+                AssertPath(config.RunsRoot);
+                if (writable) AssertWritable(config);
+                runsRoot = config.RunsRoot;
+                online = true;
+            }
         }
         catch (Exception ex) { reason = ex.Message; }
 
@@ -39,7 +146,11 @@ internal sealed class StorageStatus(string repoRoot)
             var candidates = new List<string>();
             string? harmony = Environment.GetEnvironmentVariable("RIMWORLD_HARMONY_DLL");
             if (!string.IsNullOrEmpty(harmony)) candidates.Add(ResolveFileSystemPath(harmony));
-            string? game = rimWorldPath ?? Environment.GetEnvironmentVariable("RIMWORLD_DIR");
+            string? game = !string.IsNullOrWhiteSpace(rimWorldPath)
+                ? rimWorldPath
+                : (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RIMWORLD_DIR"))
+                    ? Environment.GetEnvironmentVariable("RIMWORLD_DIR")
+                    : (!string.IsNullOrWhiteSpace(runtimeMode.RimWorldPath) ? runtimeMode.RimWorldPath : null));
             if (!string.IsNullOrWhiteSpace(game))
             {
                 gamePath = ResolveFileSystemPath(game);
@@ -74,7 +185,22 @@ internal sealed class StorageStatus(string repoRoot)
         }
         return JsonSerializer.SerializeToElement(new
         {
-            dataRoot, runsRoot, recordsRoot, online, reason, mode, rimWorldPath = gamePath,
+            dataRoot, runsRoot, recordsRoot, online, reason, mode,
+            executionMode = runtimeMode.ExecutionMode,
+            runtimeMode = new
+            {
+                executionMode = runtimeMode.ExecutionMode,
+                isConfigured = runtimeMode.IsConfigured,
+                rimWorldPath = runtimeMode.RimWorldPath,
+                lightweightDataRoot = runtimeMode.LightweightDataRoot,
+                lightweightRunsRoot = runtimeMode.LightweightRunsRoot,
+                maxRetainedRuns = runtimeMode.MaxRetainedRuns,
+                lightweightActive = runtimeMode.LightweightActive,
+                lightweightActiveRunId = runtimeMode.LightweightActiveRunId,
+                configPath = runtimeMode.ConfigPath,
+                updatedAtUtc = runtimeMode.UpdatedAtUtc
+            },
+            rimWorldPath = gamePath,
             rimWorldVersion = version, rimWorldReason = gameReason, harmonyPath, harmonyAvailable, artifacts
         });
     }

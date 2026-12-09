@@ -17,6 +17,7 @@
 - 常驻会话只启动一次游戏就能反复跑计划，每次跑完可以复位回干净的基线。
 - 一份 JSON 开局预设就能生成指定的地图、物资、技能和研究进度。
 - 存档性能分析会测量现有存档的帧耗时，找出耗时最多的方法和 MOD。
+- 提供**标准槽位池**（默认，高隔离）与**轻量直连模式**（零游戏拷贝 + MOD 全目录联接 + 免同步槽位，单次与常驻会话均支持），可在配置或控制面板中随时切换。
 - 提供浏览器控制面板和 MCP，既可以手动点选启动，也可以让 AI 客户端直接驱动测试。
 
 ## 工作原理
@@ -46,6 +47,13 @@ $env:RIMWORLD_DIR = 'C:\Program Files (x86)\Steam\steamapps\common\RimWorld'
 .\launcher\configure-storage.ps1 -DataRoot 'C:\RimWorld-AutoTest-Data'      # 2. 绑定专用数据目录（仅首次）
 .\launcher\game-pool.ps1 -Action Sync -SlotNumber 1                         # 3. 从自备游戏同步第一个槽位（仅首次）
 .\launcher\run-tests.ps1 -Profile default -Case 'Harness.SelfTest.Basic'    # 4. 运行自测
+```
+
+如果磁盘空间紧张或想 1 分钟快速上手，也可以切换到**轻量直连模式**（免绑独立盘、免同步槽位、MOD 全联接，保留独立存档与跳过 Steam）：
+
+```powershell
+.\launcher\configure-mode.ps1 -Mode Lightweight -RimWorldPath 'C:\Program Files (x86)\Steam\steamapps\common\RimWorld'
+.\launcher\run-tests.ps1 -Profile default -Case 'Harness.SelfTest.Basic'
 ```
 
 退出码为 0 且结果文件里该用例为 `PASS`，说明自测通过，完整判定见[首次自测](docs/AGENT_GUIDE.md#构建与首次自测)。偏好图形界面的话，首次构建后直接双击根目录的 `start-panel.bat`（或运行 `.\launcher\panel.ps1`）就能打开浏览器控制面板。
@@ -92,7 +100,8 @@ $env:RIMWORLD_DIR = 'C:\Program Files (x86)\Steam\steamapps\common\RimWorld'
 | 尸体与禁用状态步骤 | ✅ 已实测 | rev1195 实机纯 XML 计划通过（[步骤](docs/test-plan/corpses.md)） |
 | 通用游戏观察 | ✅ 已实测 | 1.7.5028 rev893 实机通过事件排程、气体密度、游戏条件、任务快照、社会关系与派系外交读取 |
 | 存档性能分析 | ✅ 已实测 | 1.7.5028 rev893 实机通过暂停 / 1x / 3x 三档采样与 `-Deep` 深度方法插桩，生成 `SavePerfReport.json` 与 `SavePerfSummary.md` |
-| 控制面板与 MCP | ✅ 已实测 | Web 控制面板前端与核心接口实机验证通过，MCP Server 实机 stdio 验证 16 工具、环境探测、查步骤、校验与证据读取 |
+| 控制面板与 MCP | ✅ 已实测 | Web 控制面板前端与核心接口实机验证通过，MCP Server 实机 stdio 验证 17 工具（含 `harness_configure_mode`）、环境探测、查步骤、校验与证据读取 |
+| 轻量直连模式 | ✅ 已实测 | 1.7.5028 rev893 实机通过零游戏拷贝主盘直连、MOD 全目录联接、独立 Profile/日志隔离、单进程互斥锁与常驻会话复用/切换 |
 
 ✅ 实机验证 · 🟡 已接入但仅离线或部分验证 · ⏳ 待实机验收
 

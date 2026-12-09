@@ -7,7 +7,7 @@ RimWorld AutoTest Harness is a local testing and save-performance diagnostic fra
 > [!TIP]
 > AI agents should read only the guide that matches the task to avoid context bloat:
 > - First-time setup on a fresh machine: read [First-Time Setup Guide](docs/FIRST_TIME_SETUP.md) only. It asks for your RimWorld path, data directory, slot count, and concurrency limit.
-> - Daily test authoring, execution, and diagnostics: read [Agent Guide](docs/AGENT_GUIDE.md). Prefer the 16 built-in MCP tools when connected.
+> - Daily test authoring, execution, and diagnostics: read [Agent Guide](docs/AGENT_GUIDE.md). Prefer the 17 built-in MCP tools when connected.
 
 ## Highlights
 
@@ -17,7 +17,8 @@ RimWorld AutoTest Harness is a local testing and save-performance diagnostic fra
 - Keep one RimWorld process alive across multiple XML plans with warm runtime sessions and in-process baseline save resets.
 - Define custom maps, pawns, resources, skills, and research in a single JSON start preset.
 - Profile any existing `.rws` save at Paused, 1x, and 3x speeds to pinpoint top-cost mods, methods, and GC allocations.
-- Control runs from your browser via `start-panel.bat` (with Light/Dark themes and an EN/中文 toggle), or let AI agents call the 16 built-in MCP tools directly.
+- Switch between **Standard Pool Mode** (default, full slot isolation) and **Lightweight Direct Mode** (zero game copy, all mods junction-linked, no slot sync required; supported for both single runs and warm sessions) via CLI or the Web Control Panel.
+- Control runs from your browser via `start-panel.bat` (with Light/Dark themes and an EN/中文 toggle), or let AI agents call the 17 built-in MCP tools directly.
 
 ## Architecture
 
@@ -56,6 +57,13 @@ $env:RIMWORLD_DIR = 'C:\Program Files (x86)\Steam\steamapps\common\RimWorld'
 .\launcher\run-tests.ps1 -Profile default -Case 'Harness.SelfTest.Basic'
 ```
 
+Prefer zero game copying and a 1-minute setup? Switch to **Lightweight Direct Mode** (direct Steam launch + junction-linked mods, while still keeping isolated saves/logs and skipping Steam init):
+
+```powershell
+.\launcher\configure-mode.ps1 -Mode Lightweight -RimWorldPath 'C:\Program Files (x86)\Steam\steamapps\common\RimWorld'
+.\launcher\run-tests.ps1 -Profile default -Case 'Harness.SelfTest.Basic'
+```
+
 If you prefer a visual interface, double-click `start-panel.bat` in the repository root (or run `.\launcher\panel.ps1`) to open the local Web Control Panel in your browser.
 
 ## Repository layout
@@ -80,7 +88,7 @@ If you prefer a visual interface, double-click `start-panel.bat` in the reposito
 | Reuse one game process across plans | [Warm Runtime Session](docs/AGENT_GUIDE.md#在常驻会话运行-xml-计划) |
 | Prepare custom map / pawn scenarios | [Start Presets](docs/AGENT_GUIDE.md#用预设准备测试场景) |
 | Find which mod lags a save | [Save Performance Profiling](docs/AGENT_GUIDE.md#测量现有存档的性能) |
-| Use Web Panel or MCP Server | [Web Panel](docs/CONTROL_PANEL.md) · [MCP Server (16 Tools)](docs/MCP_SERVER.md) |
+| Use Web Panel or MCP Server | [Web Panel](docs/CONTROL_PANEL.md) · [MCP Server (17 Tools)](docs/MCP_SERVER.md) |
 | Read results and exit codes | [Result Inspection](docs/AGENT_GUIDE.md#查看结果) |
 
 ## Feature status (RimWorld 1.7)
@@ -94,7 +102,8 @@ If you prefer a visual interface, double-click `start-panel.bat` in the reposito
 | XML Matrix & Validation Diagnostics | ✅ Verified | Verified on 1.7.5028 rev893 (`<Matrix>` expansion, XML line/column error suggestions, runtime check hints, and `logSummary`) |
 | Smoke Audit & Linked Mod Source | ✅ Verified | Verified on 1.7.5028 rev893 (junction `-ModSource` with default-on `-AllowLinkedModSource`, `Harness.Smoke.ModAudit` 60-tick run & silent cost-list/recipe checks) |
 | Save Performance Diagnostics | ✅ Verified | Paused / 1x / 3x sampling, `-Deep` mod/method attribution, dedicated Web Panel tab |
-| Web Control Panel & MCP Server | ✅ Verified | Offline regression, 16 MCP tools, and live agent deployment verified |
+| Web Control Panel & MCP Server | ✅ Verified | Offline regression, 17 MCP tools (including `harness_configure_mode`), and live agent deployment verified |
+| Lightweight Direct Mode | ✅ Verified | Verified on 1.7.5028 rev893 (zero game copy, junction-linked mods, isolated Profile/logs, single-process lock, and warm session reuse/switch) |
 
 ## Documentation map
 
@@ -105,7 +114,7 @@ If you prefer a visual interface, double-click `start-panel.bat` in the reposito
 | [Build & Storage](docs/BUILD_AND_STORAGE.md) | Build cache, storage binding, and game pool capacity |
 | [XML TestPlan V1](docs/TEST_PLAN_XML_V1.md) | XML schema and [domain step reference](docs/test-plan) |
 | [Native Runtime](docs/NATIVE_RUNTIME.md) · [Warm Session](docs/WARM_RUNTIME_SESSION.md) · [Start Presets](docs/START_PRESETS.md) | Runtime architecture and session lifecycle |
-| [Control Panel](docs/CONTROL_PANEL.md) · [MCP Server](docs/MCP_SERVER.md) | Local browser UI and 16-tool stdio MCP server |
+| [Control Panel](docs/CONTROL_PANEL.md) · [MCP Server](docs/MCP_SERVER.md) | Local browser UI and 17-tool stdio MCP server |
 
 ## License
 

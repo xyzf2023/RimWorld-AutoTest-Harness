@@ -262,47 +262,76 @@ async function refreshEnvironment() {
   state.environment = result;
   const storage = result.storage || {};
   const pool = result.pool || {};
+  const runtimeMode = result.runtimeMode || storage.runtimeMode || { executionMode: "Standard" };
+  const isLightweight = runtimeMode.executionMode === "Lightweight";
   const root = storage.dataRoot || "尚未配置";
   $("metric-data-root").textContent = root;
+  if ($("execution-mode")) $("execution-mode").value = isLightweight ? "Lightweight" : "Standard";
   if (storage.dataRoot && !value("data-root")) $("data-root").value = storage.dataRoot;
   else if (storage.dataRoot) $("data-root").value = storage.dataRoot;
   if (!value("rimworld-path")) $("rimworld-path").value = result.rimWorldPath || storage.rimWorldPath || state.session.rimWorldPath || "";
   const online = storage.online === true;
-  badge($("storage-badge"), online ? "数据目录就绪" : "数据目录未就绪", online ? "" : "warning");
-  $("metric-storage-note").textContent = online ? "已核对当前存储状态" : storage.reason || "请先在下方绑定一个专用测试数据目录";
+  badge($("storage-badge"), isLightweight ? (online ? "轻量直连就绪" : "轻量目录不可用") : (online ? "数据目录就绪" : "数据目录未就绪"), online ? "" : "warning");
+  $("metric-storage-note").textContent = isLightweight
+    ? (online ? `轻量直连 · 滚动保留最近 ${runtimeMode.maxRetainedRuns || 10} 轮` : (storage.reason || "轻量数据目录不可用"))
+    : (online ? "已核对当前存储状态" : storage.reason || "请先在下方绑定一个专用测试数据目录");
   $("storage-warning").hidden = online;
   $("storage-warning").textContent = storage.reason || "请先在下方绑定一个专用测试数据目录";
   $("environment-details").textContent = json(result);
   const checks = $("environment-checks");
   checks.replaceChildren();
-  for (const [text, available] of [[`RimWorld ${storage.rimWorldVersion || "未识别"}`, Boolean(storage.rimWorldVersion)], ["Harmony " + (storage.harmonyAvailable ? "可用" : "未找到"), storage.harmonyAvailable], ["Controller " + (result.controllerAvailable ? "已构建" : "待构建"), result.controllerAvailable]]) {
+  for (const [text, available] of [
+    [isLightweight ? "模式：轻量直连" : "模式：标准槽位池", true],
+    [`RimWorld ${storage.rimWorldVersion || "未识别"}`, Boolean(storage.rimWorldVersion)],
+    ["Harmony " + (storage.harmonyAvailable ? "可用" : "未找到"), storage.harmonyAvailable],
+    ["Controller " + (result.controllerAvailable ? "已构建" : "待构建"), result.controllerAvailable]
+  ]) {
     const item = node("span");
     badge(item, text, available ? "neutral" : "warning");
     checks.append(item);
   }
   renderPool(pool);
+  renderLightweightPoolState(isLightweight, runtimeMode);
   renderOnboardingWizard(result);
   renderSavePerfPreflight(result);
   $("connection-light").className = "status-light connected";
   $("connection-label").textContent = "本地服务已连接";
 }
+function renderLightweightPoolState(isLightweight, runtimeMode) {
+  const notice = $("lightweight-pool-notice");
+  if (!notice) return;
+  notice.hidden = !isLightweight;
+  $("pool-config-card").hidden = isLightweight;
+  $("pool-slots").hidden = isLightweight;
+  if (isLightweight) {
+    const activeText = runtimeMode.lightweightActive
+      ? `当前运行中（RunId: ${runtimeMode.lightweightActiveRunId || "未知"}）`
+      : "主盘直连空闲";
+    notice.textContent = `当前为轻量直连模式（${activeText}）：直接使用主盘 RimWorld 且 MOD 全走目录联接，无需同步游戏池槽位。测试期间请避免让 Steam 更新游戏；若常驻会话运行中需重编译待测 MOD，请先停止会话。`;
+    $("metric-ready").innerHTML = `轻量 <small>直连</small>`;
+    $("metric-concurrency").innerHTML = `1 <small>单进程锁</small>`;
+  }
+}
 function renderOnboardingWizard(env) {
   const storage = env?.storage || {};
+  const runtimeMode = env?.runtimeMode || storage.runtimeMode || { executionMode: "Standard" };
+  const isLightweight = runtimeMode.executionMode === "Lightweight";
   const slots = asArray(env?.pool?.Slots);
   const gameOk = Boolean(storage.rimWorldVersion);
   const storageOk = storage.online === true;
-  const slotOk = slots.some((slot) => slot.Status === "Ready");
+  const slotOk = isLightweight ? true : slots.some((slot) => slot.Status === "Ready");
   const mark = (id, noteId, ok, okText, todoText) => {
     const el = $(id);
     el.className = `wizard-step ${ok ? "done" : "pending"}`;
     $(noteId).textContent = ok ? okText : todoText;
   };
   mark("wizard-step-game", "wizard-game-note", gameOk, `已识别 RimWorld ${storage.rimWorldVersion}`, "点击下方「自动探测」，或手动填写 Steam 游戏目录");
-  mark("wizard-step-storage", "wizard-storage-note", storageOk, `已绑定 ${storage.dataRoot}`, "输入任意空目录后点击「绑定目录」");
-  mark("wizard-step-slot", "wizard-slot-note", slotOk, "已有可用槽位，可直接开始测试", "在下方槽位 01 点击「同步基线」");
+  mark("wizard-step-storage", "wizard-storage-note", storageOk, isLightweight ? `轻量默认目录已就绪（${storage.dataRoot}）` : `已绑定 ${storage.dataRoot}`, "输入任意空目录后点击「绑定目录」");
+  mark("wizard-step-slot", "wizard-slot-note", slotOk, isLightweight ? "轻量模式直连主盘，无需同步槽位" : "已有可用槽位，可直接开始测试", "在下方槽位 01 点击「同步基线」");
   const readyAll = gameOk && storageOk && slotOk;
   $("wizard-summary").textContent = tr(readyAll ? "环境已就绪，点击右侧按钮即可运行首次自测。" : "请先完成下方标注的步骤。");
   $("wizard-selftest").disabled = !readyAll;
+  if ($("wizard-auto-slot")) $("wizard-auto-slot").hidden = isLightweight;
 }
 async function loadPreferences() {
   try {
@@ -336,6 +365,14 @@ async function detectRimWorld() {
   await savePreferences(true);
   notify(`已自动探测并保存 RimWorld（${installs[0].version}）${installs[0].workshopPath ? " 与创意工坊目录" : ""}。`, "");
   await refreshEnvironment();
+}
+async function applyExecutionMode() {
+  const mode = value("execution-mode") || "Standard";
+  const rimWorldPath = value("rimworld-path");
+  const payload = { kind: "configure-mode", mode };
+  if (rimWorldPath) payload.rimWorldPath = rimWorldPath;
+  await startCommand(payload, { silentPage: true });
+  setTimeout(() => { refreshEnvironment().catch(() => { }); }, 800);
 }
 async function autoSetupSlotFromGamePath() {
   if (!value("rimworld-path")) await detectRimWorld();
@@ -1681,6 +1718,7 @@ function setupEvents() {
   bind("save-preferences", "click", () => savePreferences(false));
   bind("auto-setup-slot", "click", autoSetupSlotFromGamePath);
   bind("wizard-auto-slot", "click", autoSetupSlotFromGamePath);
+  bind("apply-execution-mode", "click", applyExecutionMode);
   bind("bind-storage", "click", bindStorageDirectory);
   bind("wizard-selftest", "click", () => { applyQuickMode("selftest"); return startCommand(runRequest()); });
   bind("refresh-pool", "click", refreshEnvironment);

@@ -167,8 +167,8 @@ try {
     $null = Rpc 'initialize' @{protocolVersion='2025-11-25'} -32600
     Check $true '重复 initialize 被拒绝'
     $listed=Rpc 'tools/list'
-    $expected=@('environment_status','detect_environment','read_save_mods','profile_list','profile_inspect','profile_preflight','find_step','validate_plan','start_case_run','start_warm_run','profile_save','warm_session_control','job_status','job_cancel','list_runs','get_run_evidence') | ForEach-Object {'harness_'+$_}
-    Check (@(Compare-Object ($expected | Sort-Object) ($listed.tools.name | Sort-Object)).Count -eq 0) '工具清单包含环境探测、存档 MOD 读取、存档性能分析与原有 13 项操作'
+    $expected=@('environment_status','configure_mode','detect_environment','read_save_mods','profile_list','profile_inspect','profile_preflight','find_step','validate_plan','start_case_run','start_warm_run','profile_save','warm_session_control','job_status','job_cancel','list_runs','get_run_evidence') | ForEach-Object {'harness_'+$_}
+    Check (@(Compare-Object ($expected | Sort-Object) ($listed.tools.name | Sort-Object)).Count -eq 0) '工具清单包含环境探测、模式配置、存档 MOD 读取、存档性能分析与原有 13 项操作'
     Check (@($listed.tools | Where-Object {$_.inputSchema.type -ne 'object' -or $_.inputSchema.additionalProperties -ne $false -or $_.description -notmatch '[\u4e00-\u9fff]'}).Count -eq 0) '所有工具声明严格 JSON Schema 与中文说明'
     $environment=Tool 'harness_environment_status'
     Check ([string]::Equals($environment.repoRoot,$repo,[StringComparison]::OrdinalIgnoreCase)) '从子目录自动向上寻根'

@@ -5,16 +5,31 @@
 
 ---
 
-## 第一步（强制）：开始前先向用户询问 4 项配置
+## 第一步（强制）：开始前先向用户询问运行模式与必要配置
 
-在运行任何构建、绑定或同步命令之前，**必须先向用户一次性确认以下 4 项配置，禁止自行猜测或跳过**：
+在运行任何构建、绑定或同步命令之前，**必须先向用户说明两种运行模式的优势与劣势并让用户选择，禁止自行猜测或跳过**：
 
-1. **RimWorld 1.7 Steam 安装目录**（可先只读检查常见路径如 `C:\Program Files (x86)\Steam\steamapps\common\RimWorld`、`D:\steam\steamapps\common\RimWorld`、`D:\SteamLibrary\steamapps\common\RimWorld`，把找到的路径报给用户确认）。
-2. **专用测试数据根目录（`DataRoot`）**：询问用户希望把游戏池、临时文件和运行证据放在哪个**空目录**（例如 `C:\RimWorld-AutoTest-Data`；不能与源码仓库或 Steam 游戏目录重叠）。
-3. **游戏池槽位数量上限（`SlotCount`）**：范围 `1–16`，**默认 `1`**（每个槽位会复制一份独立游戏本体，需预留对应磁盘空间）。
-4. **最大并发任务数（`MaxConcurrency`）**：范围 `1–槽位上限`，**默认 `1`**（并发大于 1 会同时运行多个 RimWorld 进程，请提醒用户确认内存与磁盘空间充足）。
+| 对比维度 | 标准槽位池模式（`Standard`，默认） | 轻量直连模式（`Lightweight`） |
+| --- | --- | --- |
+| **游戏本体与磁盘占用** | 复制独立游戏本体到专用槽位（需数 GB 空间） | 直接运行主盘 Steam 里的 RimWorld，**零游戏拷贝**（单轮仅占数百 KB） |
+| **MOD 加载方式** | 整份复制到本轮快照并校验 SHA-256 | **所有 MOD 全部走目录联接（Junction）**，秒启省盘 |
+| **数据目录与部署步骤** | 需绑定独立空数据目录 + 同步 1 号槽位 | 默认使用仓库内忽略目录 `runs/lightweight/`（也支持自定义），**免绑盘、免同步槽位**，默认滚动保留最近 10 轮 |
+| **抗干扰与复跑隔离** | 高隔离：防 Steam 后台更新撞车、支持脏写复位、支持多槽与严格精确复跑 | 仅限单进程互斥；**测试期间请勿让 Steam 更新或校验游戏**；不对 Steam 主目录做自动复位 |
+| **开发迭代注意事项** | 常驻会话开着也可直接重新编译待测 MOD | **Windows 下常驻会话运行中会锁住联接的待测 MOD DLL，重编译前需先停掉常驻会话** |
+| **适用场景** | 长时间常驻、过夜回归、多并发、严格隔离复跑 | 个人日常快速测 MOD、磁盘空间紧张、追求 1 分钟开箱上手 |
 
-*(提示：如果用户只说“按默认来”，槽位上限取 `1`、并发上限取 `1`，但前两项路径仍须得到用户确认。)*
+向用户一次性确认以下配置：
+
+1. **运行模式**：`Standard`（标准槽位池，默认）或 `Lightweight`（轻量直连）。
+2. **RimWorld 1.7 Steam 安装目录**（可先只读检查常见路径如 `C:\Program Files (x86)\Steam\steamapps\common\RimWorld`、`D:\steam\steamapps\common\RimWorld`、`D:\SteamLibrary\steamapps\common\RimWorld`，把找到的路径报给用户确认）。
+3. **仅当选择 `Standard` 模式时继续确认**：
+   - **专用测试数据根目录（`DataRoot`）**：希望把游戏池、临时文件和运行证据放在哪个**空目录**（例如 `C:\RimWorld-AutoTest-Data`；不能与源码仓库或 Steam 游戏目录重叠）。
+   - **游戏池槽位数量上限（`SlotCount`）**：范围 `1–16`，**默认 `1`**（每个槽位会复制一份独立游戏本体，需预留对应磁盘空间）。
+   - **最大并发任务数（`MaxConcurrency`）**：范围 `1–槽位上限`，**默认 `1`**（并发大于 1 会同时运行多个 RimWorld 进程，请提醒用户确认内存与磁盘空间充足）。
+4. **仅当选择 `Lightweight` 模式时（可选）**：
+   - 是否需要自定义轻量数据目录（留空则默认使用仓库内 `runs/lightweight/`，不占用额外独立分区，默认滚动保留最近 10 轮）。
+
+*(提示：如果用户只说“按默认来”，运行模式取 `Standard`、槽位上限取 `1`、并发上限取 `1`，但游戏路径与标准模式的 `DataRoot` 仍须得到用户确认。事后可随时通过 `.\launcher\configure-mode.ps1` 或控制面板在两种模式之间切换。)*
 
 ---
 
@@ -45,16 +60,30 @@ if ($LASTEXITCODE -ne 0) { throw "Harness 构建失败，退出码 $LASTEXITCODE
 
 - **通过标准**：退出码 `0`，输出 `Harness build succeeded.`（跳过构建时确认三处产物均存在即可）。
 
-### 2. 绑定专用测试数据目录
+### 2. 写入运行模式配置（按所选模式二选一）
+
+#### 路径 A：标准槽位池模式（`Standard`，默认）
 
 ```powershell
 $ErrorActionPreference = 'Stop'
+.\launcher\configure-mode.ps1 -Mode Standard -RimWorldPath '<用户确认的 RimWorld 目录>'
 .\launcher\configure-storage.ps1 -DataRoot '<用户确认的空数据目录>'
 ```
 
-- **通过标准**：命令无报错，输出 `运行目录` 与 `本地摘要`。
+- **通过标准**：命令无报错，输出 `运行目录` 与 `本地摘要`。然后继续执行下方第 3、4 步。
 
-### 3. 设置槽位上限与并发上限
+#### 路径 B：轻量直连模式（`Lightweight`，极简 1 分钟部署）
+
+```powershell
+$ErrorActionPreference = 'Stop'
+.\launcher\configure-mode.ps1 -Mode Lightweight -RimWorldPath '<用户确认的 RimWorld 目录>'
+# 如用户指定了自定义轻量目录，可追加：-DataRoot '<自定义本地空目录>'
+```
+
+- **通过标准**：返回 JSON 中 `ExecutionMode` 为 `Lightweight`。
+- **选轻量模式时直接跳过第 3、4 步（无需配置与同步槽位），直接进入第 5 步运行首次自测！**
+
+### 3. 设置槽位上限与并发上限（仅 Standard 模式）
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -63,7 +92,7 @@ $ErrorActionPreference = 'Stop'
 
 - **通过标准**：返回 JSON 中 `Capacity` 与 `TrialConcurrencyLimit` 与用户配置一致。
 
-### 4. 同步 1 号测试槽位
+### 4. 同步 1 号测试槽位（仅 Standard 模式）
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -73,19 +102,22 @@ $ErrorActionPreference = 'Stop'
 
 - **通过标准**：槽位 1 的 `Status` 为 `Ready`。*(若用户后续需要启用 3 号及更多槽位，须先在 1 号或 2 号槽完成一次正常自测与复位后再同步。)*
 
-### 5. 运行首次自测并核对 4 项通过标准
+### 5. 运行首次自测并核对通过标准
 
 ```powershell
 .\launcher\run-tests.ps1 -Profile default -Case 'Harness.SelfTest.Basic' -RimWorldPath $env:RIMWORLD_DIR
 if ($LASTEXITCODE -ne 0) { throw "首次自测未通过，退出码 $LASTEXITCODE" }
+# Standard 模式核对槽位状态：
 .\launcher\game-pool.ps1 -Action Status
+# Lightweight 模式核对轻量状态：
+.\launcher\configure-mode.ps1 -Status
 ```
 
 - **必须同时满足以下 4 项才可向用户汇报部署成功**：
   1. 启动命令退出码为 `0`；
   2. 运行目录的 `RunComplete.json` 中 `completed = true`；
   3. 运行目录的 `Result.json` 中 `Harness.SelfTest.Basic` 的 `status = PASS`；
-  4. 结束后 `game-pool.ps1 -Action Status` 显示槽位恢复为 `Ready`。
+  4. **Standard 模式**：`game-pool.ps1 -Action Status` 显示槽位恢复为 `Ready`；**Lightweight 模式**：`configure-mode.ps1 -Status` 显示 `LightweightActive = false`（单进程锁已释放）。
 
 ---
 

@@ -30,7 +30,9 @@ param(
     [string]$WorkshopPath = "",
     [string[]]$ModSource = @(),
     [bool]$AllowLinkedModSource = $true,
-    [ValidateRange(0,86400)][int]$PoolWaitSeconds = 120
+    [ValidateRange(0,86400)][int]$PoolWaitSeconds = 120,
+    [ValidateSet("", "Standard", "Lightweight")]
+    [string]$ExecutionMode = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -40,6 +42,16 @@ Set-StrictMode -Version 2.0
 
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 . (Join-Path $PSScriptRoot 'lib/PoolLaunchInputs.ps1')
+$effectiveExecutionMode = Resolve-HarnessExecutionMode -RequestedMode $ExecutionMode
+$isLightweight = ($effectiveExecutionMode -eq 'Lightweight')
+$PSBoundParameters['ExecutionMode'] = $effectiveExecutionMode
+if ([string]::IsNullOrWhiteSpace($RimWorldPath)) {
+    $resolvedRimWorld = Resolve-HarnessRimWorldPath -RequestedPath $RimWorldPath
+    if (-not [string]::IsNullOrWhiteSpace($resolvedRimWorld)) {
+        $RimWorldPath = $resolvedRimWorld
+        $PSBoundParameters['RimWorldPath'] = $RimWorldPath
+    }
+}
 $profileSelection = Resolve-LauncherProfile $repoRoot $Profile $ProfilePath ($PSBoundParameters.ContainsKey('Profile')) ($PSBoundParameters.ContainsKey('ProfilePath'))
 $Profile = $profileSelection.Name
 $ProfilePath = $profileSelection.Path
@@ -176,7 +188,7 @@ function Write-LauncherError {
         [string]$ExitContext
     )
 
-    Assert-HarnessStorageOnline $storage
+    Assert-HarnessModeStorageOnline $storage
     $gameExit = if ($ExitContext) {
         Get-HarnessGameExitAttribution -RunDirectory $RunDirectory -RunId $runId -Process $process -ExpectedProcessId $launchStages.report.gamePid -ExpectedStartTicks $helperExpectedStart.Ticks -OriginalType $ExitContext -StopRequested:$script:gameStopRequested
     }
@@ -935,8 +947,15 @@ $EnvironmentProfile = $selection.EnvironmentName
 $startPreset = if ($EnvironmentProfile -eq 'Preset') { Read-LauncherStartPreset $selection.PresetPath } else { $null }
 Assert-OfflineStartPreset $startPreset
 
+$storage = Get-HarnessModeStorageConfiguration -ExecutionMode $effectiveExecutionMode
+Assert-HarnessModeStorageOnline $storage
+$poolRoot = Join-Path $storage.RunsRoot 'game-pool'
+$runDirectory = Join-Path $storage.RunsRoot $runId
+$profileDirectory = Join-Path $runDirectory 'Profile'
+$modsConfigPath = Join-Path $profileDirectory 'Config\ModsConfig.xml'
+
 if ([string]::IsNullOrWhiteSpace($RimWorldPath)) {
-    throw "RimWorldPath is required. Pass -RimWorldPath or set RIMWORLD_DIR."
+    throw "RimWorldPath is required. Pass -RimWorldPath, set RIMWORLD_DIR, or configure it via launcher/configure-mode.ps1."
 }
 
 $RimWorldPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($RimWorldPath)
@@ -950,13 +969,12 @@ catch {
 }
 
 $steamGamePath = $RimWorldPath
-[void](Get-PoolSteamState $steamGamePath)
-$storage = Get-HarnessStorageConfiguration
-Assert-HarnessStorageOnline $storage
-$poolRoot = Join-Path $storage.RunsRoot 'game-pool'
-$runDirectory = Join-Path $storage.RunsRoot $runId
-$profileDirectory = Join-Path $runDirectory 'Profile'
-$modsConfigPath = Join-Path $profileDirectory 'Config\ModsConfig.xml'
+$lightweightGameInfo = $null
+if ($isLightweight) {
+    $lightweightGameInfo = Get-LightweightGameInfo -SteamGamePath $steamGamePath
+} else {
+    [void](Get-PoolSteamState $steamGamePath)
+}
 $artifactRoot = Join-Path $repoRoot 'bin'
 $stageId = ''
 if ($BuildStageId) {
@@ -970,22 +988,25 @@ if ($BuildHarness) {
     $previousStage = $env:RATH_BUILD_STAGE_ID
     $previousGame = $env:RIMWORLD_DIR
     $previousScope = $env:RATH_BUILD_SCOPE
+    $previousExecMode = $env:RATH_EXECUTION_MODE
     try {
         $env:RATH_BUILD_STAGE_ID = $stageId
         $env:RIMWORLD_DIR = $steamGamePath
         $env:RATH_BUILD_SCOPE = 'runtime'
+        $env:RATH_EXECUTION_MODE = $effectiveExecutionMode
         & (Join-Path $repoRoot 'build.bat') '--no-pause'
         if ($LASTEXITCODE -ne 0) { throw "Harness build failed with exit code $LASTEXITCODE." }
+        $artifactRoot = Get-HarnessBuildStagePath $stageId
     }
-    finally { $env:RATH_BUILD_STAGE_ID = $previousStage; $env:RIMWORLD_DIR = $previousGame; $env:RATH_BUILD_SCOPE = $previousScope }
-    $artifactRoot = Get-HarnessBuildStagePath $stageId
+    finally { $env:RATH_BUILD_STAGE_ID = $previousStage; $env:RIMWORLD_DIR = $previousGame; $env:RATH_BUILD_SCOPE = $previousScope; $env:RATH_EXECUTION_MODE = $previousExecMode }
 }
 if ($NonActivatingLauncherExe -and [IO.Path]::GetFullPath($NonActivatingLauncherExe) -ne (Join-Path $artifactRoot 'nonactivatinglauncher\NonActivatingProcessLauncher.exe')) {
     throw 'Pooled launch requires the helper from the selected build.'
 }
 $harnessSource = if ($NoDeploy) { Join-Path $steamGamePath 'Mods\RimWorldAutoTestHarness' } else { Join-Path $repoRoot 'mod\RimWorldAutoTestHarness' }
-$runTools = Join-Path $runDirectory 'Tools'
+$runTools = if ($isLightweight) { $artifactRoot } else { Join-Path $runDirectory 'Tools' }
 $NonActivatingLauncherExe = Join-Path $runTools 'nonactivatinglauncher\NonActivatingProcessLauncher.exe'
+Write-Host "[Harness Launcher] ExecutionMode: $effectiveExecutionMode"
 Write-Host "[Harness Launcher] Run directory: $runDirectory"
 
 $requestPath = Join-Path $runDirectory "TestRequest.json"
@@ -1000,51 +1021,65 @@ $templateConfig = Join-Path $profileRoot 'Config\ModsConfig.xml'
 $launchStages.pending = 'dependencyPreflight'
 $configHash = Get-FileSha256 $templateConfig
 $packagePlan = Get-HarnessOfflineWorkshopPlan -RimWorldPath $steamGamePath -ModsConfigPath $templateConfig -WorkshopPath $WorkshopPath -HarnessModPath $harnessSource -ModSource $ModSource -SaveProfiling:$profileSave
-$modSnapshot = @(Get-PoolModSnapshotPlan $packagePlan)
 $profileProbePolicyFiles = @(Get-ProfileProbePolicyFiles $profileRoot)
-$requiredBytes = [long]0
-foreach ($entry in $modSnapshot) { foreach ($file in $entry.Files) { $requiredBytes += $file.Length + 4KB } }
-# 策略会进入 Tools 快照和游戏实际读取的 OfflineMods 快照。
-foreach ($file in $profileProbePolicyFiles) { $requiredBytes += 2 * ($file.Length + 4KB) }
-$sources = @($harnessSource,(Join-Path $profileRoot 'Config'))
-foreach ($name in @('controller','nonactivatinglauncher','offlinehook')) { $sources += Join-Path $artifactRoot $name }
-if ($stageId) {
-    # 私有构建的 Core 会进入工具快照和游戏实际读取的两份目录。
-    $sources += @((Join-Path $artifactRoot 'core'),(Join-Path $artifactRoot 'core'))
-}
-foreach ($source in $sources) {
-    foreach ($file in Get-PoolInputFiles $source) { $requiredBytes += $file.Length + 4KB }
-}
 $saveInput = $null
 if ($profileSave) {
     Assert-LauncherProfileFile $SavePath -Required
     $saveInput = Get-Item -LiteralPath $SavePath -Force
     if ($saveInput.Extension -ne '.rws' -or $saveInput.Length -eq 0) { throw 'A nonempty .rws file is required.' }
-    $requiredBytes += $saveInput.Length + 4KB
     . (Join-Path $PSScriptRoot 'lib/LauncherSavePerformance.ps1')
 }
 $poolWait = [Diagnostics.Stopwatch]::StartNew()
-$launchStages.pending = 'diskAdmission'
 $cancelFile = Join-Path $runDirectory 'Cancel.request'
-$offlinePlan = Invoke-PoolDiskPreparation -PoolRoot $poolRoot -RequiredBytes $requiredBytes -TimeoutSeconds $PoolWaitSeconds -CancelFile $cancelFile -Action {
+if ($isLightweight) {
+    # 轻量模式跳过 4 GiB 磁盘准入、工具整份复制与 MOD 整包拷贝，直接建立目录联接。
     $launchStages.pending = 'inputSnapshot'
-    [void](Initialize-PoolRunProfile -ProfileRoot $profileRoot -RunDirectory $runDirectory)
+    [void](Initialize-LightweightRunProfile -ProfileRoot $profileRoot -RunDirectory $runDirectory)
     if ((Get-FileSha256 $modsConfigPath) -ne $configHash) { throw 'ModsConfig.xml changed during snapshot.' }
     if ($profileSave) { Initialize-HarnessSavePerformanceInputs $runDirectory $saveInput $modsConfigPath $configHash }
-    [void](Initialize-PoolRunTools $repoRoot $runDirectory $artifactRoot $harnessSource -ProfileProbePolicyFiles $profileProbePolicyFiles -Staged:([bool]$stageId))
-    foreach ($entry in $modSnapshot) {
-        if ($entry.Package.PackageId -eq 'xyzf.rimworldautotestharness') {
-            $entry.Package.Path = Join-Path $runTools 'RimWorldAutoTestHarness'
-            $entry.Files = @(Get-PoolInputFiles $entry.Package.Path)
-        }
+    $harnessOverridePath = ''
+    if ($stageId -or $profileProbePolicyFiles.Count -gt 0) {
+        $harnessOverridePath = Initialize-LightweightHarnessOverride -RepoRoot $repoRoot -RunDirectory $runDirectory -ArtifactRoot $artifactRoot -HarnessSource $harnessSource -ProfileProbePolicyFiles $profileProbePolicyFiles -Staged:([bool]$stageId)
     }
-    Initialize-PoolOfflineMods $packagePlan $modSnapshot $runDirectory
+    $offlinePlan = Initialize-LightweightOfflineMods -Plan $packagePlan -RunDirectory $runDirectory -HarnessOverridePath $harnessOverridePath
+} else {
+    $modSnapshot = @(Get-PoolModSnapshotPlan $packagePlan)
+    $requiredBytes = [long]0
+    foreach ($entry in $modSnapshot) { foreach ($file in $entry.Files) { $requiredBytes += $file.Length + 4KB } }
+    # 策略会进入 Tools 快照和游戏实际读取的 OfflineMods 快照。
+    foreach ($file in $profileProbePolicyFiles) { $requiredBytes += 2 * ($file.Length + 4KB) }
+    $sources = @($harnessSource,(Join-Path $profileRoot 'Config'))
+    foreach ($name in @('controller','nonactivatinglauncher','offlinehook')) { $sources += Join-Path $artifactRoot $name }
+    if ($stageId) {
+        # 私有构建的 Core 会进入工具快照和游戏实际读取的两份目录。
+        $sources += @((Join-Path $artifactRoot 'core'),(Join-Path $artifactRoot 'core'))
+    }
+    foreach ($source in $sources) {
+        foreach ($file in Get-PoolInputFiles $source) { $requiredBytes += $file.Length + 4KB }
+    }
+    if ($profileSave) { $requiredBytes += $saveInput.Length + 4KB }
+    $launchStages.pending = 'diskAdmission'
+    $offlinePlan = Invoke-PoolDiskPreparation -PoolRoot $poolRoot -RequiredBytes $requiredBytes -TimeoutSeconds $PoolWaitSeconds -CancelFile $cancelFile -Action {
+        $launchStages.pending = 'inputSnapshot'
+        [void](Initialize-PoolRunProfile -ProfileRoot $profileRoot -RunDirectory $runDirectory)
+        if ((Get-FileSha256 $modsConfigPath) -ne $configHash) { throw 'ModsConfig.xml changed during snapshot.' }
+        if ($profileSave) { Initialize-HarnessSavePerformanceInputs $runDirectory $saveInput $modsConfigPath $configHash }
+        [void](Initialize-PoolRunTools $repoRoot $runDirectory $artifactRoot $harnessSource -ProfileProbePolicyFiles $profileProbePolicyFiles -Staged:([bool]$stageId))
+        foreach ($entry in $modSnapshot) {
+            if ($entry.Package.PackageId -eq 'xyzf.rimworldautotestharness') {
+                $entry.Package.Path = Join-Path $runTools 'RimWorldAutoTestHarness'
+                $entry.Files = @(Get-PoolInputFiles $entry.Package.Path)
+            }
+        }
+        Initialize-PoolOfflineMods $packagePlan $modSnapshot $runDirectory
+    }
 }
 if (-not [IO.File]::Exists($offlineHook)) { throw "Offline startup hook missing: $offlineHook" }
 $WorkshopPath = $packagePlan.WorkshopPath
 $loadedMods = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $runDirectory 'PoolMods.json') | ConvertFrom-Json
-$dependencies = @(foreach ($mod in $loadedMods) { @{packageId=$mod.packageId; sha256=$mod.sha256} })
-Set-HarnessRunSummary $runId @{profile=$Profile; profilePath=$ProfilePath; profileSourcePath=$profileRoot; dependencies=$dependencies; gameVersion=[IO.File]::ReadAllText((Join-Path $steamGamePath 'Version.txt')).Trim()}
+$dependencies = @(foreach ($mod in $loadedMods) { @{packageId=$mod.packageId; sha256=$mod.sha256; linked=([bool](Get-OptionalProp $mod 'linked'))} })
+$gameVersionText = if ($isLightweight) { $lightweightGameInfo.Version } else { [IO.File]::ReadAllText((Join-Path $steamGamePath 'Version.txt')).Trim() }
+Set-HarnessRunSummary $runId @{profile=$Profile; profilePath=$ProfilePath; profileSourcePath=$profileRoot; executionMode=$effectiveExecutionMode; modsLinked=$isLightweight; dependencies=$dependencies; gameVersion=$gameVersionText}
 
 $mode = if ($All) { "all" } else { "targeted" }
 $caseIds = if ($All) { @() } else { @($Case) }
@@ -1189,11 +1224,18 @@ try {
 
     $remainingWait = [int][Math]::Max(0,$PoolWaitSeconds - [Math]::Floor($poolWait.Elapsed.TotalSeconds))
     $launchStages.pending = 'poolAdmission'
-    $lease = Enter-PoolLease -PoolRoot $poolRoot -SteamGamePath $steamGamePath -RunId $runId -TimeoutSeconds $remainingWait -CancelFile $cancelFile
-    $launchStages.pending = 'processPreparation'
-    Set-HarnessRunSummary $runId @{status='Running'; slot=$lease.SlotNumber; gameFingerprint=$lease.Baseline.Fingerprint}
-    Start-PoolLeaseProcessTracking -Lease $lease
-    $RimWorldPath = $lease.GameRoot
+    if ($isLightweight) {
+        $lease = Enter-LightweightLease -Storage $storage -RunId $runId -SteamGamePath $steamGamePath -TimeoutSeconds $remainingWait -CancelFile $cancelFile
+        $launchStages.pending = 'processPreparation'
+        Set-HarnessRunSummary $runId @{status='Running'; slot=$null; executionMode='Lightweight'; modsLinked=$true; gameFingerprint=''}
+        $RimWorldPath = $steamGamePath
+    } else {
+        $lease = Enter-PoolLease -PoolRoot $poolRoot -SteamGamePath $steamGamePath -RunId $runId -TimeoutSeconds $remainingWait -CancelFile $cancelFile
+        $launchStages.pending = 'processPreparation'
+        Set-HarnessRunSummary $runId @{status='Running'; slot=$lease.SlotNumber; executionMode='Standard'; modsLinked=$false; gameFingerprint=$lease.Baseline.Fingerprint}
+        Start-PoolLeaseProcessTracking -Lease $lease
+        $RimWorldPath = $lease.GameRoot
+    }
     $rimWorldExe = Get-HarnessGameExecutable $RimWorldPath
     $startedAt = Get-Date
     $lastProgressCheck = $startedAt
@@ -1236,7 +1278,9 @@ try {
         if ([IO.File]::Exists($cancelFile)) { throw '[Cancelled] Request cancelled before process creation.' }
         $remainingWait = [int][Math]::Max(0,$PoolWaitSeconds - [Math]::Floor($poolWait.Elapsed.TotalSeconds))
         $launchStages.pending = 'launchAdmission'
-        Assert-PoolLaunchAllowed -Lease $lease -TimeoutSeconds $remainingWait -CancelFile $cancelFile
+        if (-not $isLightweight) {
+            Assert-PoolLaunchAllowed -Lease $lease -TimeoutSeconds $remainingWait -CancelFile $cancelFile
+        }
         Assert-PoolRequesterAlive $runDirectory
     }
     catch { $admissionRefused = $true; throw }
@@ -1301,7 +1345,11 @@ try {
         Write-Host "[Harness Launcher] HiddenUI isolated-desktop launch: pid=$($process.Id) desktop=$hiddenUiDesktopName supervisorPid=$hiddenUiSupervisorPid foregroundBefore=$($hiddenUiLaunchEvidence.foregroundPidBefore) foregroundAfterCreate=$($hiddenUiLaunchEvidence.foregroundPidAfterCreate)"
     }
 
-Register-PoolLeaseProcess -Lease $lease -Process $process
+if ($isLightweight) {
+    Register-LightweightLeaseProcess -Lease $lease -Process $process
+} else {
+    Register-PoolLeaseProcess -Lease $lease -Process $process
+}
 $launchStages.report.gamePid = $process.Id
 Add-HarnessStageRecord $launchStages $runId 'Launcher' 'gameProcess' proven $launchEvidenceName -GamePid $process.Id
 $launchStages.pending = 'offlineStartup'
@@ -1338,23 +1386,28 @@ catch {
     }
     throw
 }
+$ownershipSlot = if ($isLightweight) { 0 } else { $lease.SlotNumber }
+$ownershipBuildId = if ($isLightweight) { '' } else { $lease.Baseline.BuildId }
+$ownershipFingerprint = if ($isLightweight) { '' } else { $lease.Baseline.Fingerprint }
 $ownershipPath = Join-Path $runDirectory "ProcessOwnership.json"
 $ownershipJson = (
     "{" +
     ('  "runId": ' + (Format-PsJsonString -Value $runId)) + "," +
+    ('  "executionMode": ' + (Format-PsJsonString -Value $effectiveExecutionMode)) + "," +
+    ('  "modsLinked": ' + $isLightweight.ToString().ToLowerInvariant()) + "," +
     ('  "launchMode": ' + (Format-PsJsonString -Value $effectiveLaunchMode)) + "," +
     ('  "offline": ' + $Offline.IsPresent.ToString().ToLowerInvariant()) + "," +
     ('  "workshopPath": ' + (Format-PsJsonString -Value $WorkshopPath)) + "," +
     ('  "processId": ' + $process.Id) + "," +
     ('  "processStartTimeUtc": ' + (Format-PsJsonString -Value $processStartTimeUtc)) + "," +
     ('  "startedAtUtc": ' + (Format-PsJsonString -Value $startedAtUtcIso)) + "," +
-    ('  "poolSlot": ' + $lease.SlotNumber) + "," +
+    ('  "poolSlot": ' + $ownershipSlot) + "," +
     ('  "poolWorkerPid": ' + $PID) + "," +
     ('  "poolGameRoot": ' + (Format-PsJsonString $RimWorldPath)) + "," +
     ('  "buildStageId": ' + (Format-PsJsonString $stageId)) + "," +
     ('  "steamGamePath": ' + (Format-PsJsonString $steamGamePath)) + "," +
-    ('  "poolBuildId": ' + (Format-PsJsonString $lease.Baseline.BuildId)) + "," +
-    ('  "poolFingerprint": ' + (Format-PsJsonString $lease.Baseline.Fingerprint)) + "," +
+    ('  "poolBuildId": ' + (Format-PsJsonString $ownershipBuildId)) + "," +
+    ('  "poolFingerprint": ' + (Format-PsJsonString $ownershipFingerprint)) + "," +
     ('  "profileDirectory": ' + (Format-PsJsonString $profileDirectory)) + "," +
     ('  "profile": ' + (Format-PsJsonString -Value $Profile)) + "," +
     ('  "profilePath": ' + (Format-PsJsonString $ProfilePath)) + "," +
@@ -1375,7 +1428,7 @@ Write-Host "[Harness Launcher] Ownership recorded: PID=$($process.Id) startTimeU
 $storagePoll = [Diagnostics.Stopwatch]::StartNew()
 while ($true) {
     if ($storagePoll.Elapsed.TotalSeconds -ge 5) {
-        Assert-HarnessStorageOnline $storage
+        Assert-HarnessModeStorageOnline $storage
         $storagePoll.Restart()
     }
     if (Test-Path -LiteralPath $runCompletePath) {
@@ -1474,7 +1527,7 @@ finally {
     # FAIL, timeout, tainted, unresponsive, stalled, no progress, early
     # process exit, force fallback). A more severe failure never produces
     # less evidence.
-    Assert-HarnessStorageOnline $storage
+    Assert-HarnessModeStorageOnline $storage
     Write-WatchdogEvidence
     # Stop the legacy hidden host window unless the run completed successfully
     # with the game still alive: in the gate-driven flow the game is still
@@ -1582,7 +1635,7 @@ if ($NoAutoExit) {
     Write-PoolLeaseRecord (Join-Path $runDirectory 'PoolHandoff.json') ([ordered]@{
         runId=$runId; workerPid=$PID; processId=$process.Id; exitCode=$completion.ExitCode
     })
-    while (-not $process.WaitForExit(5000)) { Assert-HarnessStorageOnline $storage }
+    while (-not $process.WaitForExit(5000)) { Assert-HarnessModeStorageOnline $storage }
 }
 Verify-SupervisorCleanup
 if ($script:hostCleanupFailed -or $script:rimForceFallbackUsed -or $process.ExitCode -ne 0) {
@@ -1610,7 +1663,7 @@ exit $finalExitCode
 
 }
 finally {
-    Assert-HarnessStorageOnline $storage
+    Assert-HarnessModeStorageOnline $storage
     Write-WatchdogEvidenceFinal
 }
 }
@@ -1621,19 +1674,29 @@ catch {
 }
 finally {
     if ($null -ne $lease) {
-        try {
-            if ($admissionRefused) { Complete-PoolLease -Lease $lease }
-            else { Complete-PoolLease -Lease $lease -Failure $poolFailure -SkipValidationCredit:$skipValidationCredit }
-            $launchStages.report.poolReset = @{status='ready'; slot=$lease.SlotNumber; evidence="../game-pool/issued/$runId.json"}
-        } catch {
-            $launchStages.report.poolReset = @{status='failed'; slot=$lease.SlotNumber; evidence="../game-pool/issued/$runId.json"; cause=$_.Exception.Message}
-            $launchStages.pending = 'poolReset'
-            Assert-HarnessStorageOnline $storage
-            Write-HarnessLaunchFailure $launchStages 'POOL_RESET_FAILED' $_.Exception.Message
-            throw
-        } finally {
-            Assert-HarnessStorageOnline $storage
-            Write-HarnessStageDocument $launchStages.path $launchStages.report
+        if ($isLightweight) {
+            try {
+                Complete-LightweightLease -Lease $lease
+                $launchStages.report.poolReset = @{status='skipped'; mode='Lightweight'}
+            } finally {
+                Assert-HarnessModeStorageOnline $storage
+                Write-HarnessStageDocument $launchStages.path $launchStages.report
+            }
+        } else {
+            try {
+                if ($admissionRefused) { Complete-PoolLease -Lease $lease }
+                else { Complete-PoolLease -Lease $lease -Failure $poolFailure -SkipValidationCredit:$skipValidationCredit }
+                $launchStages.report.poolReset = @{status='ready'; slot=$lease.SlotNumber; evidence="../game-pool/issued/$runId.json"}
+            } catch {
+                $launchStages.report.poolReset = @{status='failed'; slot=$lease.SlotNumber; evidence="../game-pool/issued/$runId.json"; cause=$_.Exception.Message}
+                $launchStages.pending = 'poolReset'
+                Assert-HarnessModeStorageOnline $storage
+                Write-HarnessLaunchFailure $launchStages 'POOL_RESET_FAILED' $_.Exception.Message
+                throw
+            } finally {
+                Assert-HarnessModeStorageOnline $storage
+                Write-HarnessStageDocument $launchStages.path $launchStages.report
+            }
         }
     }
 }
