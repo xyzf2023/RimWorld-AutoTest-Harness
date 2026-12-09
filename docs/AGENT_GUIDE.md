@@ -67,6 +67,14 @@ pwsh -NoProfile -File .\tests\run-offline-checks.ps1 -Suite static
 .\launcher\run-tests.ps1 -Profile '<配置名>' -Case '<用例 ID>' -ModSource '<成品 MOD 目录>'
 ```
 
+若开发机通过目录联接（Junction / Symlink）挂载业务 MOD，`run-tests.ps1`、`warm-session.ps1` 与 `profile-save.ps1` 默认开启 `-AllowLinkedModSource`（自动将 `-ModSource` 解析为规范本地实体目录后按实体文件拷贝进本轮快照，游戏池槽位、Profile 与运行目录仍严格禁止联接）；如需严格拒绝联接来源，可显式传入 `-AllowLinkedModSource:$false`。
+
+无需编写用例即可对当前 Profile 做一键冒烟巡检（验证进图、推进 60 tick、统计活跃 MOD 的 Def 数量、执行成本表与配方全域静默自检并检查无新增错误日志，生成 `ModSmokeAudit.json`）：
+
+```powershell
+.\launcher\run-tests.ps1 -Profile '<配置名>' -Case 'Harness.Smoke.ModAudit' -ModSource '<成品 MOD 目录>'
+```
+
 示例见 [ThirdPartyCase](../examples/ThirdPartyCase/README.md)；业务探针规则放在 `ProbePolicies/`。
 
 ### 槽位维护与磁盘预留
@@ -185,6 +193,19 @@ if ($planExit -ne 0 -or $stopExit -ne 0) { throw "计划退出码 $planExit，�
 | `0` | 正常完成，无 `FAIL` / `ERROR`（允许 `SKIP` / `UNSUPPORTED`，须核对结果文件） |
 | `1` | 有用例失败、报错或中止 |
 | `2` | 启动、环境、进程或完成产物校验失败 |
+
+## 失败归因与防误报判定
+
+自动测试在人工构造的环境与前置条件下运行，**不是绝对真理**。出现失败用例或报错时，须先归因再决定是否修改被测 MOD：
+
+1. **三类归因**：
+   - **真实 MOD 缺陷**：在正常玩家可达的游戏流程中也能复现，确属被测 MOD 的逻辑、Def 或补丁问题，应定位根因并修复。
+   - **测试误报**：仅因测试剧本构造了正常游戏不可达的状态、等待时机过短、前置条件遗漏或断言期望写偏导致的失败；**禁止为了让测试变绿而修改正常游戏逻辑，或添加隐式冷却重置、无敌、报错豁免**。
+   - **环境与依赖问题**：缺少 DLC/前置 MOD、游戏版本不匹配、槽位未同步或磁盘空间不足；按环境问题处理，不归咎于被测 MOD。
+2. **核查顺序**：
+   - 先看 `harness_get_run_evidence` 或结果文件中的 `blockedAt`、`failedSteps`（含 XML 行号与修复建议）和 `logSummary`（精选错误/警告计数与样本）；
+   - 再对照测试计划或 C# 用例的 Arrange/Act 前提，判断该状态在正常游玩中是否真实可达；
+   - 仅依据原始运行产物下结论，不另建临时归档目录、不伪造或修改证据文件。
 
 ## 目录与专题索引
 
