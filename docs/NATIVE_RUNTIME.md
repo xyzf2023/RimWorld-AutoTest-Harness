@@ -71,11 +71,11 @@ $gameRoot = 'C:\Program Files (x86)\Steam\steamapps\common\RimWorld'
 
 | 能力 | 状态与说明 |
 | --- | --- |
-| 后台运行与 UI | `Headless` 与 `NoWindow` 已在 RimWorld 1.7 实测通过；`HiddenUI` 隔离桌面模式仍待 1.7 实机验收 |
+| 后台运行与 UI | `Headless`、`NoWindow` 与 `HiddenUI` 隔离桌面模式均已在 RimWorld 1.7（含 1.7.5028 rev893）实测通过 |
 | 常驻会话与开局预设 | 支持进程复用、基线强复位与 JSON 开局预设（[常驻会话](WARM_RUNTIME_SESSION.md) · [开局预设](START_PRESETS.md)） |
-| XML 计划与帧性能 | 支持离线查步骤、静态校验、步骤采帧与基线回归对比（[XML 语法](TEST_PLAN_XML_V1.md)） |
-| 存档性能检测 | 支持暂停 / 1x / 3x 三档采样与 `-Deep` 方法/MOD 归属定位 |
-| 控制面板与 MCP | 本机回环 Web 控制面板与 14 工具 MCP Server 共用同一自动化层（[面板](CONTROL_PANEL.md) · [MCP](MCP_SERVER.md)） |
+| XML 计划与帧性能 | 支持离线查步骤、静态校验、`<Matrix>` 矩阵展开、步骤采帧、基线回归对比与进程外监听（[XML 语法](TEST_PLAN_XML_V1.md)） |
+| 存档性能检测 | 已在 1.7.5028 rev893 实测通过暂停 / 1x / 3x 三档采样与 `-Deep` 方法/MOD 归属定位 |
+| 控制面板与 MCP | 本机回环 Web 控制面板与 16 工具 MCP Server 共用同一自动化层，已完成实机接口与 stdio 验证（[面板](CONTROL_PANEL.md) · [MCP](MCP_SERVER.md)） |
 
 ## 历史验收
 

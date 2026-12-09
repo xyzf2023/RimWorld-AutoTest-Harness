@@ -16,7 +16,7 @@
 
 面板与 MCP 的存储状态及写入校验由 Automation 在进程内完成，保留原有目录模式、卷和目录身份、磁盘预留及写入探针契约，不再为这些查询启动 PowerShell。`PanelBridge.ps1` 的 `Status`、`ValidateWrite` 和 `Launch` 命令行入口继续可用。
 
-前端随 Panel 程序内嵌，无需 Node.js 或前端构建命令。面板功能尚未进行真实游戏验证；本文已有的实机结论仍只适用于对应记录中的启动器版本与用例。
+前端随 Panel 程序内嵌，无需 Node.js 或前端构建命令。面板已实机验证前端页面加载及环境、Profile、计划模板、运行列表/证据与存档性能状态查询接口；实机结论仅适用于对应记录中的游戏版本与用例。
 
 如需单独生成便于直接双击或随发布包分发的单文件 `.exe`，可运行 [tools/publish-panel-exe.ps1](../tools/publish-panel-exe.ps1)：
 

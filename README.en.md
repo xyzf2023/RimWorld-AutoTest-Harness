@@ -89,10 +89,10 @@ If you prefer a visual interface, double-click `start-panel.bat` in the reposito
 | --- | --- | --- |
 | Headless Mode (`Headless`) | ✅ Verified | Self-test, exact tick stepping, save/load, zero GPU |
 | Off-Screen UI (`NoWindow`) | ✅ Verified | Real UI clicks, 1280×720 screenshots; `Foreground` for visual observation |
-| Isolated Desktop (`HiddenUI`) | ⏳ Pending | Pending 1.7 live acceptance |
+| Isolated Desktop (`HiddenUI`) | ✅ Verified | Verified on 1.7.5028 rev893 (zero focus stealing, self-test PASS, clean exit & slot reset) |
 | Warm Sessions & Start Presets | ✅ Verified | Process reuse, strong baseline reset, Biotech presets |
-| XML Matrix & Validation Diagnostics | 🟡 Offline Verified | Supports `<Matrix>` expansion, XML line/column error suggestions, runtime check hints, and `logSummary` |
-| Smoke Audit & Linked Mod Source | ⏳ Pending | `Harness.Smoke.ModAudit` (with cost-list/recipe silent checks) and default-on `-AllowLinkedModSource` built and offline-checked; pending live acceptance |
+| XML Matrix & Validation Diagnostics | ✅ Verified | Verified on 1.7.5028 rev893 (`<Matrix>` expansion, XML line/column error suggestions, runtime check hints, and `logSummary`) |
+| Smoke Audit & Linked Mod Source | ✅ Verified | Verified on 1.7.5028 rev893 (junction `-ModSource` with default-on `-AllowLinkedModSource`, `Harness.Smoke.ModAudit` 60-tick run & silent cost-list/recipe checks) |
 | Save Performance Diagnostics | ✅ Verified | Paused / 1x / 3x sampling, `-Deep` mod/method attribution, dedicated Web Panel tab |
 | Web Control Panel & MCP Server | ✅ Verified | Offline regression, 16 MCP tools, and live agent deployment verified |
 
