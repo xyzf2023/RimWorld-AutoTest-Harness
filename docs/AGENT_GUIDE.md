@@ -13,7 +13,7 @@
 1. **测试数据只写绑定的专用数据目录**：启动前核对目标卷身份、写权限与空间；离线、不可写或空间不足时暂停，禁止回退到源码目录。
 2. **只通过启动器操作游戏池**：单轮用 `launcher/run-tests.ps1`，常驻会话用 `launcher/warm-session.ps1`，维护用 `launcher/game-pool.ps1`。禁止手动占槽、直接写槽或按任务复制游戏。
 3. **遵守槽位与并发上限**：默认 1 槽位、1 并发（可按需调至 1–16）；常驻会话同样占用并发名额，**用完必须 `stop`**。
-4. **禁止擅自强制释放**：`ForceRelease` 仅在用户明确授权并核实槽号与 `RunId` 后执行；隔离槽位保留现场，禁止换槽绕过。
+4. **禁止擅自强杀存活进程**：普通 `Reset` 仅在核实旧进程已退出时才复位槽位；`Reset -Force` 仅在用户明确授权且确认需终止存活残留进程时执行，禁止换槽绕过隔离槽位。
 5. **实事求是汇报结论**：历史通过不等于当前版本通过；未运行游戏不得宣称实机通过。
 
 ## 第一次使用
@@ -80,11 +80,11 @@ pwsh -NoProfile -File .\tests\run-offline-checks.ps1 -Suite static
 ### 槽位维护与磁盘预留
 
 - 池所在卷默认保留 3 GiB，并为本轮另预留 1 GiB 与输入大小。
-- Steam 更新后需重新 `Sync` 已初始化槽位；槽位隔离时先查 `Status` 与日志，再按 [恢复规则](GAME_POOL_REBOOT_RECOVERY.md) 执行 `Reset`。
-- 仅在用户明确授权时执行强制释放并复查 `Ready`：
+- Steam 更新后需重新 `Sync` 已初始化槽位；槽位异常中断时，若旧游戏进程已退出，可根据配置的 `StaleSlotRecovery`（`Manual` / `AutoRecover`，未配置默认 `Manual`）手动执行 `Reset` 或由启动器自动自愈，详见 [槽位恢复说明](GAME_POOL_REBOOT_RECOVERY.md)。
+- 仅在旧进程仍存活且用户明确授权时，先核对当轮 `RunId` 再执行强制复位并复查 `Ready`：
 
 ```powershell
-.\launcher\game-pool.ps1 -Action ForceRelease -SlotNumber <N> -RunId '<当轮 ID>' -UserAuthorization '<用户授权原文>'
+.\launcher\game-pool.ps1 -Action Reset -SlotNumber <N> -Force -ExpectedRunId '<当轮 ID>'
 .\launcher\game-pool.ps1 -Action Status
 ```
 
@@ -153,7 +153,7 @@ if ($planExit -ne 0 -or $stopExit -ne 0) { throw "计划退出码 $planExit，�
 
 ## MCP Server
 
-如果客户端支持 MCP，可将以下配置加入 MCP 设置（将路径替换为本机实际位置），代理即可直接调用 16 个内置工具：
+如果客户端支持 MCP，可将以下配置加入 MCP 设置（将路径替换为本机实际位置），代理即可直接调用 17 个内置工具：
 
 ```json
 {

@@ -275,7 +275,8 @@ function Initialize-HarnessOfflineWorkshop {
     Assert-HarnessOfflineDirectoryPath $modsPath
     foreach ($package in $plan.Packages) {
         if ($package.LinkName) {
-            [void](New-Item -Path $modsPath -Name $package.LinkName -Target $package.Path -ItemType Junction -ErrorAction Stop)
+            $junctionTarget = if ($PSVersionTable.PSVersion.Major -lt 6) { [Management.Automation.WildcardPattern]::Escape($package.Path) } else { $package.Path }
+            [void](New-Item -Path $modsPath -Name $package.LinkName -Target $junctionTarget -ItemType Junction -ErrorAction Stop)
         }
     }
     Assert-HarnessOfflineWorkshopLinks -Plan $plan -ModsPath $modsPath

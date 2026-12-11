@@ -135,35 +135,64 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
                     }
                 }
             }
+            catch (Exception ex)
+            {
+                result.Aborted = true;
+                if (string.IsNullOrEmpty(result.AbortReason)) result.AbortReason = ex.Message;
+                throw;
+            }
             finally
             {
-                monitor.SetExecutionContext(null, "Monitor", "Finalizing");
                 try
                 {
-                    result.RuntimeHealth = await monitor.StopAsync();
+                    monitor.SetExecutionContext(null, "Monitor", "Finalizing");
+                    try
+                    {
+                        result.RuntimeHealth = await monitor.StopAsync();
+                    }
+                    catch (Exception ex)
+                    {
+                        result.RuntimeHealth = monitor.Result;
+                        result.Aborted = true;
+                        if (string.IsNullOrEmpty(result.AbortReason))
+                            result.AbortReason = "Monitor stop failed: " + ex.Message;
+                    }
+
+                    if (framePerformance != null)
+                    {
+                        try
+                        {
+                            result.FramePerformance = await framePerformance.FinishAsync();
+                        }
+                        catch (Exception ex)
+                        {
+                            result.Aborted = true;
+                            if (string.IsNullOrEmpty(result.AbortReason))
+                                result.AbortReason = "Frame performance finish failed: " + ex.Message;
+                        }
+                    }
+
+                    result.EndedAtUtc = DateTime.UtcNow.ToString("o");
+                    if (runtime is AgentClient timedAgent)
+                    {
+                        result.RequestTimings = timedAgent.PlanTimings?.ToJson();
+                        timedAgent.PlanTimings = null;
+                    }
+                    if (result.FramePerformance != null)
+                    {
+                        frameComparison.Attach(result);
+                    }
+                    result.WriteToFile(resultPath);
+                    progress.WriteCompleted(result.OverallStatus);
                 }
                 finally
                 {
-                    if (framePerformance != null) result.FramePerformance = await framePerformance.FinishAsync();
+                    if (executionCts != null)
+                    {
+                        executionCts.Dispose();
+                    }
+                    monitor.Dispose();
                 }
-                result.EndedAtUtc = DateTime.UtcNow.ToString("o");
-                progress.WriteCompleted(result.OverallStatus);
-                if (runtime is AgentClient timedAgent)
-                {
-                    result.RequestTimings = timedAgent.PlanTimings?.ToJson();
-                    timedAgent.PlanTimings = null;
-                }
-                if (result.FramePerformance != null)
-                {
-                    frameComparison.Attach(result);
-                }
-                result.WriteToFile(resultPath);
-
-                if (executionCts != null)
-                {
-                    executionCts.Dispose();
-                }
-                monitor.Dispose();
             }
 
             return result;

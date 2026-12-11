@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using RimWorldAutoTestHarness.Tools;
+using UnityEngine;
 using Verse;
 
 namespace RimWorldAutoTestHarness.Runtime.RuntimeAgent
@@ -15,6 +17,53 @@ namespace RimWorldAutoTestHarness.Runtime.RuntimeAgent
         private static readonly object Sync = new object();
         private static RuntimeAgentServer server;
         private static volatile bool gracefulShutdownRequested;
+        private static int lastPumpedFrame = -1;
+        private static ProcessPumpBehaviour pumpBehaviour;
+
+        // 进程级主线程宿主：跨存档/主菜单存活，确保在无活跃 GameComponent（如建档中途失败停留在 Entry）时仍可响应 IPC 与关机请求。
+        private sealed class ProcessPumpBehaviour : MonoBehaviour
+        {
+            private bool exitOnNextUpdate;
+
+            private void Update()
+            {
+                if (exitOnNextUpdate)
+                {
+                    exitOnNextUpdate = false;
+                    FrameProfilerTool.StopForShutdown();
+                    Root.Shutdown();
+                    return;
+                }
+
+                // 仅当无活跃 GameComponent（主菜单/Entry）时在此消费关机请求；局内仍由 HarnessGameComponent 统一接管。
+                if (Current.Game == null && ConsumeGracefulShutdownRequest())
+                {
+                    exitOnNextUpdate = true;
+                }
+
+                if (Current.Game == null || Time.frameCount != lastPumpedFrame)
+                {
+                    OnMainThreadUpdate();
+                }
+            }
+        }
+
+        internal static MonoBehaviour EnsureProcessBehaviour()
+        {
+            if (pumpBehaviour != null) return pumpBehaviour;
+            try
+            {
+                var go = new GameObject("RimWorldAutoTestHarness.ProcessHost");
+                go.hideFlags = HideFlags.HideAndDontSave;
+                UnityEngine.Object.DontDestroyOnLoad(go);
+                pumpBehaviour = go.AddComponent<ProcessPumpBehaviour>();
+            }
+            catch (Exception ex)
+            {
+                Log.Warning("[RimWorldAutoTestHarness] 无法创建进程级主线程宿主：" + ex.Message);
+            }
+            return pumpBehaviour;
+        }
 
         /// <summary>
         /// Requests a graceful RimWorld shutdown on the main thread (agent
@@ -99,6 +148,7 @@ namespace RimWorldAutoTestHarness.Runtime.RuntimeAgent
                 }
 
                 server = RuntimeAgentServer.TryStart(sessionToken);
+                if (server != null && server.Started) EnsureProcessBehaviour();
                 return server;
             }
         }
@@ -120,7 +170,7 @@ namespace RimWorldAutoTestHarness.Runtime.RuntimeAgent
                 hash = unchecked(hash * 31 + ch);
             }
 
-            return Math.Abs(hash).ToString("x8");
+            return unchecked((uint)hash).ToString("x8");
         }
 
         /// <summary>
@@ -130,6 +180,14 @@ namespace RimWorldAutoTestHarness.Runtime.RuntimeAgent
         /// </summary>
         public static void OnMainThreadUpdate()
         {
+            // 进程级宿主与游戏组件可能在同一帧先后触发，统一在入口做同帧去重以遵守每帧批处理预算。
+            int frame = Time.frameCount;
+            if (lastPumpedFrame == frame)
+            {
+                return;
+            }
+
+            lastPumpedFrame = frame;
             RuntimeAgentServer active;
             lock (Sync)
             {

@@ -16,6 +16,8 @@ public enum ProfileWriteOperation { Create, Mods, File }
 public sealed partial class AutomationService : IDisposable
 {
     private const int MaximumTextBytes = 4 * 1024 * 1024;
+    private const int ExternalLogHistoryLimit = 64;
+    private static readonly TimeSpan ExternalSummaryGracePeriod = TimeSpan.FromSeconds(20);
     private static readonly Regex RunIdPattern = new("^\\d{8}-\\d{6}-[a-f0-9]{6}$", RegexOptions.CultureInvariant);
     private static readonly Regex PolicyNamePattern = new("^ProbePolicies/[A-Za-z0-9][A-Za-z0-9._-]{0,63}\\.xml$", RegexOptions.CultureInvariant);
     private static readonly string[] ProbeRoots = ["pawn", "thing", "comp", "game_component", "world_component"];
@@ -24,6 +26,10 @@ public sealed partial class AutomationService : IDisposable
     private readonly PathGuard paths;
     private readonly ConcurrentDictionary<string, AutomationProcess> jobs = new();
     private readonly SemaphoreSlim mutation = new(1, 1);
+    private readonly object externalLogGate = new();
+    private readonly Dictionary<string, (ExternalJobLog Log, long LastAccess)> externalLogs = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, DateTimeOffset> externalSummaryWaitStarted = new(StringComparer.OrdinalIgnoreCase);
+    private long externalLogAccess;
 
     public AutomationService(string repoRoot, PathGuard paths)
     {
@@ -397,29 +403,33 @@ public sealed partial class AutomationService : IDisposable
         }
         if (kind == "pool")
         {
-            string action = Choice(body, "action", "Status", "Status", "InspectSource", "Sync", "Reset", "ForceRelease", "Configure");
+            string action = Choice(body, "action", "Status", "Status", "InspectSource", "Sync", "Reset", "Configure");
             var args = new List<string> { "-Action", action };
             if (action == "Configure")
             {
                 int slotCount = Integer(body, "slotCount", 1, 1, 16);
                 int maxConcurrency = Integer(body, "maxConcurrency", 1, 1, slotCount);
                 args.AddRange(["-SlotCount", slotCount.ToString(CultureInfo.InvariantCulture), "-MaxConcurrency", maxConcurrency.ToString(CultureInfo.InvariantCulture)]);
-            }
-            else if (action == "ForceRelease")
-            {
-                args.AddRange(["-SlotNumber", Integer(body, "slotNumber", 1, 1, 16).ToString(CultureInfo.InvariantCulture)]);
-                string runId = Text(body, "runId");
-                if (!RunIdPattern.IsMatch(runId)) throw new ArgumentException("强制释放的 RunId 格式无效。");
-                string auth = Text(body, "userAuthorization");
-                if (auth.Length > 256 || auth.Any(char.IsControl)) throw new ArgumentException("用户授权文本无效。");
-                args.AddRange(["-RunId", runId, "-UserAuthorization", auth]);
+                string? recovery = OptionalText(body, "staleSlotRecovery");
+                if (!string.IsNullOrWhiteSpace(recovery))
+                {
+                    if (!recovery.Equals("Manual", StringComparison.Ordinal) && !recovery.Equals("AutoRecover", StringComparison.Ordinal))
+                        throw new ArgumentException("staleSlotRecovery 仅支持 Manual 或 AutoRecover。");
+                    args.AddRange(["-StaleSlotRecovery", recovery]);
+                }
             }
             else if (action != "Status")
             {
                 if (action != "InspectSource") args.AddRange(["-SlotNumber", Integer(body, "slotNumber", 1, 1, 16).ToString(CultureInfo.InvariantCulture)]);
                 args.AddRange(["-RimWorldPath", GamePath(body)]);
+                if (action == "Reset" && Bool(body, "force"))
+                {
+                    string expectedRunId = Text(body, "expectedRunId");
+                    if (!RunIdPattern.IsMatch(expectedRunId)) throw new ArgumentException("强制复位的 RunId 格式无效。");
+                    args.AddRange(["-Force", "-ExpectedRunId", expectedRunId]);
+                }
             }
-            return PowerShell("game-pool.ps1", args, kind, requiresStorage: action is "Sync" or "Reset" or "ForceRelease" or "Configure");
+            return PowerShell("game-pool.ps1", args, kind, requiresStorage: action is "Sync" or "Reset" or "Configure");
         }
         if (kind == "prerequisites")
         {
@@ -441,6 +451,11 @@ public sealed partial class AutomationService : IDisposable
             parameters["SessionName"] = session;
         }
         bool passive = kind == "warm" && warmCommand is "status" or "stop";
+        if (!saveProfile)
+        {
+            string? execMode = OptionalText(body, "executionMode");
+            if (execMode is not null) parameters["ExecutionMode"] = Choice(body, "executionMode", execMode, "Standard", "Lightweight");
+        }
         if (!passive)
         {
             parameters["RimWorldPath"] = GamePath(body);
@@ -460,8 +475,6 @@ public sealed partial class AutomationService : IDisposable
                 if (preset is not null) parameters["PresetFile"] = ExistingFile(preset);
                 string? mode = OptionalText(body, "launchMode");
                 if (mode is not null) parameters["LaunchMode"] = Choice(body, "launchMode", mode, "Headless", "NoWindow", "Foreground", "HiddenUI");
-                string? execMode = OptionalText(body, "executionMode");
-                if (execMode is not null) parameters["ExecutionMode"] = Choice(body, "executionMode", execMode, "Standard", "Lightweight");
             }
             AddSwitch(parameters, body, "buildHarness", "BuildHarness");
             string? workshop = OptionalText(body, "workshopPath");
@@ -525,7 +538,7 @@ public sealed partial class AutomationService : IDisposable
     // 复用命令校验、并发上限和监视器；同步查询不要求调用者再查询作业。
     public async Task<object> ExecuteOfflineAsync(JsonElement body, CancellationToken cancellationToken = default)
     {
-        if (Text(body, "kind") is not ("find-step" or "validate" or "prerequisites") &&
+        if (Text(body, "kind") is not ("find-step" or "validate" or "prerequisites" or "configure-mode") &&
             !(Text(body, "kind") == "warm" && OptionalText(body, "command") == "status"))
             throw new ArgumentException("同步入口仅支持离线查询与校验。");
         AutomationProcess job = await StartPreparedCommandAsync(body);
@@ -538,7 +551,7 @@ public sealed partial class AutomationService : IDisposable
     private async Task<(AutomationCommand Command, Func<(int ExitCode, string Output)> Execute)?> PrepareNativeAsync(JsonElement body)
     {
         string kind = Text(body, "kind");
-        if (kind == "pool" && Choice(body, "action", "Status", "Status", "InspectSource", "Sync", "Reset") == "Status")
+        if (kind == "pool" && (OptionalText(body, "action") ?? "Status") == "Status")
             return (new AutomationCommand("", [], "game-pool Status（进程内只读）", kind),
                 () => (0, new PoolStatus(repoRoot).Get().GetRawText()));
         if (kind == "find-step")
@@ -584,7 +597,12 @@ public sealed partial class AutomationService : IDisposable
         var native = await PrepareNativeAsync(body);
         AutomationCommand command = native?.Command ?? BuildCommand(body);
         if (native is null && !File.Exists(paths.Validate(command.Executable))) throw new FileNotFoundException("需要先构建或安装命令工具：" + command.Executable);
-        JsonElement? storageConfiguration = command.RequiresStorage ? await StorageAsync(true, OptionalText(body, "rimWorldPath"), OptionalText(body, "executionMode")) : null;
+        string? requestedMode = OptionalText(body, "executionMode");
+        JsonElement? storageConfiguration = command.RequiresStorage ? await StorageAsync(true, OptionalText(body, "rimWorldPath"), requestedMode) : null;
+        string? effectiveMode = requestedMode is "Standard" or "Lightweight"
+            ? requestedMode
+            : (storageConfiguration.HasValue ? OptionalText(storageConfiguration.Value, "executionMode") : null);
+        if (!string.IsNullOrWhiteSpace(effectiveMode)) command = command with { ExecutionMode = effectiveMode };
         AutomationWarmIdentity? warmIdentity = null;
         if (command.Kind == "warm" && command.CanCancel && storageConfiguration.HasValue)
         {
@@ -615,12 +633,12 @@ public sealed partial class AutomationService : IDisposable
             return await ExternalJobSnapshotAsync(id, after);
         AutomationProcess job = GetJob(id);
         object? liveProgress = null;
-        if (job.RunDirectory is not null)
+        if (job.RunDirectory is string runDirectory)
         {
             try
             {
-                JsonElement storage = await StorageAsync(false);
-                string run = CheckedRunDirectory(storage, job.RunDirectory);
+                string root = await Task.Run(() => new StorageStatus(repoRoot).GetOnlineRunsRoot(job.Command.ExecutionMode));
+                string run = CheckedRunDirectory(root, runDirectory);
                 foreach (string name in new[] { "PoolWorker.stdout.log", "PoolWorker.stderr.log" }) job.TailFile(paths.Within(run, name), name);
                 liveProgress = ReadLiveProgress(run);
             }
@@ -701,6 +719,21 @@ public sealed partial class AutomationService : IDisposable
         };
     }
 
+    private ExternalJobLog GetExternalJobLog(string runId, int slotNumber)
+    {
+        lock (externalLogGate)
+        {
+            if (!externalLogs.TryGetValue(runId, out var entry))
+            {
+                if (externalLogs.Count >= ExternalLogHistoryLimit)
+                    externalLogs.Remove(externalLogs.MinBy(pair => pair.Value.LastAccess).Key);
+                entry.Log = new ExternalJobLog($"[后台追踪] 轮次 {runId}（槽位 {slotNumber:00}）");
+            }
+            externalLogs[runId] = (entry.Log, ++externalLogAccess);
+            return entry.Log;
+        }
+    }
+
     private async Task<object> ExternalJobSnapshotAsync(string id, long after)
     {
         string runId = id["external:".Length..];
@@ -739,67 +772,69 @@ public sealed partial class AutomationService : IDisposable
         catch { }
 
         object? liveProgress = null;
-        var logLines = new List<object>();
-        long totalSequence = 0;
+        ExternalJobLog.Page? logPage = null;
         string? runDir = null;
         int? exitCode = null;
-        string status = stillActive ? "Running" : "Completed";
+        string status = stillActive ? "Running" : "AwaitingSummary";
+        string? warning = stillActive
+            ? "该任务由先前的面板会话或外部启动，面板已自动接管只读进度追踪，请等待其自然结束。"
+            : "正在等待本轮运行摘要确认最终结果。";
 
+        var storage = new StorageStatus(repoRoot);
         try
         {
-            JsonElement storage = await StorageAsync(false);
-            string? dataRoot = OptionalText(storage, "dataRoot");
-            if (!string.IsNullOrWhiteSpace(dataRoot))
+            // 摘要在本机，测试盘断开或槽位仍待复位时也可以读取本轮结论。
+            string recordsRoot = paths.Validate(storage.RecordsRoot());
+            JsonElement? summary = TryReadJsonElement(paths.Within(recordsRoot, runId + ".json"));
+            if (summary is JsonElement record && OptionalText(record, "runId") == runId)
             {
-                string candidate = paths.Within(dataRoot, Path.Combine("runs", runId));
-                if (Directory.Exists(candidate))
+                string? finalStatus = OptionalText(record, "status");
+                int? finalCode = TryProperty(record, "exitCode", out JsonElement code) &&
+                    code.ValueKind == JsonValueKind.Number && code.TryGetInt32(out int value) ? value : null;
+                if ((finalStatus == "Completed" && finalCode == 0) || finalStatus is "Failed" or "Blocked")
                 {
-                    runDir = candidate;
-                    liveProgress = ReadLiveProgress(candidate);
-                    var rawLines = new List<(string Stream, string Text)>();
-                    rawLines.Add(("panel", $"[后台追踪] 轮次 {runId}（槽位 0{slotNumber}" + (gamePid.HasValue ? $" · 游戏 PID {gamePid}" : "") + "）"));
-                    foreach (var (fileName, streamName) in new[] { ("PoolWorker.stdout.log", "stdout"), ("PoolWorker.stderr.log", "stderr") })
-                    {
-                        string logPath = paths.Within(candidate, fileName);
-                        if (!File.Exists(logPath)) continue;
-                        try
-                        {
-                            using var fs = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                            using var sr = new StreamReader(fs, Encoding.UTF8);
-                            int count = 0;
-                            while (sr.ReadLine() is string line && count < 2000)
-                            {
-                                rawLines.Add((streamName, line));
-                                count++;
-                            }
-                        }
-                        catch { }
-                    }
-                    totalSequence = rawLines.Count;
-                    for (int i = 0; i < rawLines.Count; i++)
-                    {
-                        long seq = i + 1;
-                        if (seq > after && logLines.Count < 1000)
-                            logLines.Add(new { sequence = seq, time = DateTimeOffset.UtcNow, stream = rawLines[i].Stream, text = rawLines[i].Text });
-                    }
-                    if (!stillActive)
-                    {
-                        JsonElement? runComplete = TryReadJsonElement(paths.Within(candidate, "RunComplete.json"));
-                        JsonElement? launcherError = TryReadJsonElement(paths.Within(candidate, "LauncherError.json"));
-                        if (launcherError.HasValue) { status = "Failed"; exitCode = 1; }
-                        else if (runComplete.HasValue && TryProperty(runComplete.Value, "exitCode", out JsonElement ec) && ec.ValueKind == JsonValueKind.Number && ec.TryGetInt32(out int code))
-                        {
-                            exitCode = code;
-                            status = code == 0 ? "Completed" : "Failed";
-                        }
-                        else exitCode = 0;
-                    }
+                    status = finalStatus;
+                    exitCode = finalStatus == "Completed" || finalCode != 0 ? finalCode : null;
+                    warning = OptionalText(record, "cause");
                 }
             }
         }
-        catch { }
+        catch (Exception ex) when (IsInputError(ex)) { warning = "无法读取本轮运行摘要：" + ex.Message; }
 
-        if (!stillActive && exitCode is null) exitCode = 0;
+        if (status == "AwaitingSummary")
+        {
+            DateTimeOffset waitStarted = externalSummaryWaitStarted.GetOrAdd(runId, _ => DateTimeOffset.UtcNow);
+            if (DateTimeOffset.UtcNow - waitStarted >= ExternalSummaryGracePeriod)
+            {
+                // 异常中断且槽位已被复位时可能永远不会落盘终态摘要，超时后终止轮询避免面板无限等待。
+                status = "Failed";
+                warning = "任务已离开活动槽位，但超过 20 秒仍未写入最终运行摘要（可能异常中断或槽位已被复位），请检查运行目录或槽位记录。";
+                externalSummaryWaitStarted.TryRemove(runId, out _);
+            }
+        }
+        else
+        {
+            externalSummaryWaitStarted.TryRemove(runId, out _);
+        }
+
+        bool finished = status is "Completed" or "Failed" or "Blocked";
+        try
+        {
+            // 外部槽位任务来自标准游戏池，直接核验标准运行根目录在线状态，避免轮询触发完整环境探测。
+            string runsRoot = await Task.Run(() => storage.GetOnlineRunsRoot("Standard"));
+            string candidate = paths.Within(runsRoot, runId);
+            if (Directory.Exists(candidate))
+            {
+                runDir = candidate;
+                string stdout = paths.Within(candidate, "PoolWorker.stdout.log");
+                string stderr = paths.Within(candidate, "PoolWorker.stderr.log");
+                logPage = GetExternalJobLog(runId, slotNumber).ReadPage(stdout, stderr, after, finished);
+                liveProgress = ReadLiveProgress(candidate);
+            }
+        }
+        catch (Exception ex) when (IsInputError(ex)) { warning ??= ex.Message; }
+        if (logPage?.Warning is string logWarning) warning = string.IsNullOrWhiteSpace(warning) ? logWarning : warning + " " + logWarning;
+
         DateTimeOffset started = ParseRunIdStartTime(runId);
         return new
         {
@@ -810,7 +845,7 @@ public sealed partial class AutomationService : IDisposable
             status,
             startedAt = started,
             startedAtUtc = started.ToUniversalTime().ToString("o"),
-            endedAt = stillActive ? (DateTimeOffset?)null : DateTimeOffset.UtcNow,
+            endedAt = finished ? DateTimeOffset.UtcNow : (DateTimeOffset?)null,
             exitCode,
             canCancel = false,
             isExternal = true,
@@ -818,9 +853,12 @@ public sealed partial class AutomationService : IDisposable
             slotNumber,
             gamePid,
             runDirectory = runDir,
-            warning = stillActive ? "该任务由先前的面板会话或外部启动，面板已自动接管只读进度追踪，请等待其自然结束。" : (string?)null,
-            nextSequence = totalSequence,
-            lines = logLines.ToArray(),
+            warning,
+            logGeneration = logPage?.Generation,
+            firstSequence = logPage?.FirstSequence,
+            nextSequence = logPage?.NextSequence ?? after,
+            hasMoreLogs = logPage?.HasMore ?? false,
+            lines = logPage?.Lines ?? [],
             liveProgress
         };
     }
@@ -984,7 +1022,7 @@ public sealed partial class AutomationService : IDisposable
         var candidates = new List<string>();
         string? envDir = Environment.GetEnvironmentVariable("RIMWORLD_DIR");
         if (!string.IsNullOrWhiteSpace(envDir)) candidates.Add(envDir);
-        foreach (string drive in new[] { "C", "D", "E", "F", "G" })
+        foreach (string drive in EnumerateFixedDrives())
         {
             candidates.Add($@"{drive}:\Program Files (x86)\Steam\steamapps\common\RimWorld");
             candidates.Add($@"{drive}:\Steam\steamapps\common\RimWorld");
@@ -1048,7 +1086,7 @@ public sealed partial class AutomationService : IDisposable
             }
             else
             {
-                foreach (string drive in new[] { "C", "D", "E", "F", "G" })
+                foreach (string drive in EnumerateFixedDrives())
                 {
                     foreach (string sub in new[] { @"Program Files (x86)\Steam\steamapps\common\RimWorld", @"Steam\steamapps\common\RimWorld", @"SteamLibrary\steamapps\common\RimWorld" })
                     {
@@ -1222,7 +1260,7 @@ public sealed partial class AutomationService : IDisposable
         if (!job.IsRunning) return new { accepted = false, message = "命令已结束。", job = job.Snapshot(includeLines: false) };
         if (!job.Command.CanCancel)
             return new { accepted = false, message = "此命令没有协作取消协议；请等待当前操作结束。面板不会强杀进程。" };
-        JsonElement storage = await StorageAsync(false);
+        JsonElement storage = await StorageAsync(false, executionModeOverride: job.Command.ExecutionMode);
         RequireOnline(storage);
         string? run = job.RunDirectory;
         if (job.Command.Kind == "warm")
@@ -1287,11 +1325,56 @@ public sealed partial class AutomationService : IDisposable
         bool truncated = false;
         bool online = Bool(storage, "online");
         string? dataRoot = online ? OptionalText(storage, "dataRoot") : null;
+        bool standardOnline = false;
+        string? standardDataRoot = null;
+        bool lightweightOnline = false;
+        string? lightweightDataRoot = null;
+        string? currentMode = OptionalText(storage, "mode");
+        if (currentMode == "Lightweight")
+        {
+            lightweightOnline = online;
+            lightweightDataRoot = dataRoot;
+            try
+            {
+                JsonElement stdStorage = await StorageAsync(false, executionModeOverride: "Standard");
+                standardOnline = Bool(stdStorage, "online");
+                standardDataRoot = standardOnline ? OptionalText(stdStorage, "dataRoot") : null;
+            }
+            catch { }
+        }
+        else
+        {
+            standardOnline = online;
+            standardDataRoot = dataRoot;
+            try
+            {
+                JsonElement lwStorage = await StorageAsync(false, executionModeOverride: "Lightweight");
+                lightweightOnline = Bool(lwStorage, "online");
+                lightweightDataRoot = lightweightOnline ? OptionalText(lwStorage, "dataRoot") : null;
+            }
+            catch { }
+        }
         if (Directory.Exists(records))
         {
-            string[] entries = Directory.EnumerateFiles(records, "*.json").Take(10001).ToArray();
-            if (entries.Length > 10000) throw new ArgumentException("运行摘要目录超过 10000 个 JSON 文件，请先缩小记录范围。");
-            string[] candidates = entries.Where(x => RunIdPattern.IsMatch(Path.GetFileNameWithoutExtension(x))).OrderDescending(StringComparer.Ordinal).Take(limit + 1).ToArray();
+            // 流式保留最新的 limit + 1 条 RunId 摘要，避免历史目录文件增多后因固定上限导致近期查询失效。
+            int keep = limit + 1;
+            var latest = new SortedSet<(string Id, string Path)>(
+                Comparer<(string Id, string Path)>.Create((a, b) => StringComparer.Ordinal.Compare(a.Id, b.Id)));
+            foreach (string file in Directory.EnumerateFiles(records, "*.json"))
+            {
+                string id = Path.GetFileNameWithoutExtension(file);
+                if (!RunIdPattern.IsMatch(id)) continue;
+                if (latest.Count < keep)
+                {
+                    latest.Add((id, file));
+                }
+                else if (StringComparer.Ordinal.Compare(id, latest.Min.Id) > 0)
+                {
+                    latest.Remove(latest.Min);
+                    latest.Add((id, file));
+                }
+            }
+            string[] candidates = latest.Reverse().Select(x => x.Path).ToArray();
             truncated = candidates.Length > limit;
             foreach (string file in candidates.Take(limit))
             {
@@ -1301,18 +1384,29 @@ public sealed partial class AutomationService : IDisposable
                     string id = Path.GetFileNameWithoutExtension(file);
                     if (Text(record, "runId") != id) throw new ArgumentException("摘要 RunId 不符。");
                     runs.Add(record);
-                    if (online && !string.IsNullOrWhiteSpace(dataRoot))
+                    string? rel = OptionalText(record, "evidence")?.Replace('\\', '/');
+                    if (rel == "runs/" + id || rel == "runs/WarmRuns/" + id)
                     {
-                        string? rel = OptionalText(record, "evidence")?.Replace('\\', '/');
-                        if (rel == "runs/" + id || rel == "runs/WarmRuns/" + id)
+                        if (standardOnline && !string.IsNullOrWhiteSpace(standardDataRoot))
                         {
                             try
                             {
-                                if (File.Exists(paths.Within(dataRoot, rel + "/SavePerfReport.json")))
+                                if (File.Exists(paths.Within(standardDataRoot, rel + "/SavePerfReport.json")))
                                     savePerfRunIds.Add(id);
                             }
                             catch { }
                         }
+                    }
+                    else if (rel == "lightweight/runs/" + id || rel == "lightweight/runs/WarmRuns/" + id)
+                    {
+                        try
+                        {
+                            string mappedRel = rel["lightweight/".Length..];
+                            string? lwDir = ResolveLightweightEvidenceDirectory(mappedRel, record, lightweightOnline, lightweightDataRoot, standardDataRoot);
+                            if (lwDir is not null && File.Exists(paths.Within(lwDir, "SavePerfReport.json")))
+                                savePerfRunIds.Add(id);
+                        }
+                        catch { }
                     }
                 }
                 catch (Exception ex) when (IsInputError(ex)) { errors.Add(Path.GetFileName(file) + "：" + ex.Message); }
@@ -1324,8 +1418,7 @@ public sealed partial class AutomationService : IDisposable
     public async Task<object> RunAsync(string id)
     {
         if (!RunIdPattern.IsMatch(id)) throw new ArgumentException("RunId 格式无效。");
-        JsonElement storage = await StorageAsync(false);
-        string records = paths.Validate(Text(storage, "recordsRoot"));
+        string records = paths.Validate(new StorageStatus(repoRoot).RecordsRoot());
         JsonElement record = ReadJson(paths.Within(records, id + ".json"));
         if (Text(record, "runId") != id) throw new ArgumentException("运行摘要身份不符。");
         var evidence = new Dictionary<string, JsonElement>();
@@ -1338,24 +1431,21 @@ public sealed partial class AutomationService : IDisposable
         bool isLightweightEvidence = relative == "lightweight/runs/" + id || relative == "lightweight/runs/WarmRuns/" + id;
         bool isStandardEvidence = relative == "runs/" + id || relative == "runs/WarmRuns/" + id;
         if (!isLightweightEvidence && !isStandardEvidence) throw new ArgumentException("运行证据目录与摘要身份不符。");
-        string? evidenceBaseRoot = null;
-        string mappedRelative = relative;
+        JsonElement storage = await StorageAsync(false, executionModeOverride: isLightweightEvidence ? "Lightweight" : "Standard");
+        bool storageOnline = Bool(storage, "online");
         if (isLightweightEvidence)
         {
-            StorageStatus.RuntimeModeInfo rm = new StorageStatus(repoRoot).GetRuntimeMode();
-            if (Directory.Exists(rm.LightweightDataRoot))
-            {
-                evidenceBaseRoot = rm.LightweightDataRoot;
-                mappedRelative = relative["lightweight/".Length..];
-            }
+            string mappedRelative = relative["lightweight/".Length..];
+            string? currentLwRoot = storageOnline ? OptionalText(storage, "dataRoot") : null;
+            string? boundDataRoot = storageOnline ? OptionalText(storage, "boundDataRoot") : null;
+            directory = ResolveLightweightEvidenceDirectory(mappedRelative, record, storageOnline, currentLwRoot, boundDataRoot);
         }
-        else if (Bool(storage, "online"))
+        else if (storageOnline)
         {
-            evidenceBaseRoot = Text(storage, "dataRoot");
+            directory = paths.Within(Text(storage, "dataRoot"), relative);
         }
-        if (evidenceBaseRoot is not null)
+        if (directory is not null)
         {
-            directory = paths.Within(evidenceBaseRoot, mappedRelative);
             foreach (string name in EvidenceNames)
             {
                 try
@@ -1383,7 +1473,14 @@ public sealed partial class AutomationService : IDisposable
                 }
                 catch (Exception ex) when (IsInputError(ex)) { errors.Add(name + "：" + ex.Message); }
             }
-            logSummary = BuildLogSummary(directory);
+            if (relative.Contains("/WarmRuns/", StringComparison.Ordinal) &&
+                evidence.TryGetValue("TestPlanResult.json", out JsonElement planEvidence) &&
+                TryProperty(planEvidence, "runtimeHealth", out JsonElement health) &&
+                TryProperty(health, "logSummary", out JsonElement planLogs) &&
+                planLogs.ValueKind == JsonValueKind.Object)
+                logSummary = planLogs;
+            else
+                logSummary = BuildLogSummary(directory);
         }
         else errors.Add(OptionalText(storage, "reason") ?? "测试盘离线，仅显示本机运行摘要。");
         JsonElement? result = evidence.TryGetValue("Result.json", out JsonElement standard) ? standard : null;
@@ -1395,111 +1492,143 @@ public sealed partial class AutomationService : IDisposable
             savePerformance, logSummary, artifacts = evidence, files, errors, storage };
     }
 
-    // 流式扫描运行日志，生成有界的红黄字计数与关键样本，避免将整份 Player.log 塞入响应。
+    // 按“摘要记录路径 -> 当前配置路径 -> 历史仓库旧目录”顺序定位轻量模式证据，均经过路径边界校验。
+    private string? ResolveLightweightEvidenceDirectory(
+        string mappedRelative, JsonElement record, bool lightweightOnline, string? lightweightDataRoot, string? boundDataRoot)
+    {
+        if (lightweightOnline)
+        {
+            string? recordedRoot = OptionalText(record, "lightweightDataRoot");
+            if (!string.IsNullOrWhiteSpace(recordedRoot) && !string.IsNullOrWhiteSpace(boundDataRoot))
+            {
+                try
+                {
+                    string validatedBound = Path.GetFullPath(paths.Validate(boundDataRoot)).TrimEnd(Path.DirectorySeparatorChar);
+                    string validatedRecorded = Path.GetFullPath(paths.Validate(recordedRoot)).TrimEnd(Path.DirectorySeparatorChar);
+                    if (validatedRecorded.StartsWith(validatedBound + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                    {
+                        string candidate = paths.Within(validatedRecorded, mappedRelative);
+                        if (Directory.Exists(candidate)) return candidate;
+                    }
+                }
+                catch { }
+            }
+            if (!string.IsNullOrWhiteSpace(lightweightDataRoot))
+            {
+                try
+                {
+                    string currentCandidate = paths.Within(lightweightDataRoot, mappedRelative);
+                    if (Directory.Exists(currentCandidate)) return currentCandidate;
+                }
+                catch { }
+            }
+        }
+        try
+        {
+            string legacyRoot = Path.Combine(repoRoot, "runs", "lightweight");
+            string legacyCandidate = paths.Within(legacyRoot, mappedRelative);
+            if (Directory.Exists(legacyCandidate)) return legacyCandidate;
+        }
+        catch { }
+        return lightweightOnline && !string.IsNullOrWhiteSpace(lightweightDataRoot)
+            ? paths.Within(lightweightDataRoot, mappedRelative)
+            : null;
+    }
+
+    // 分别限制两路输出的扫描量，先保留 stderr 中的崩溃样本。
     private object BuildLogSummary(string directory)
     {
         const int maxLines = 20000;
         const long maxBytes = 4 * 1024 * 1024;
         const int maxSamples = 8;
 
-        string? hitName = null;
-        string? hitPath = null;
-        foreach (string candidate in new[] { "Player.log", "Harness.log" })
-        {
-            string path = paths.Within(directory, candidate);
-            if (File.Exists(path))
-            {
-                hitName = candidate;
-                hitPath = path;
-                break;
-            }
-        }
-
-        if (hitPath is null)
-        {
-            return new { available = false, file = (string?)null, errorCount = 0, warningCount = 0, exceptionCount = 0, scannedLines = 0, truncated = false, samples = Array.Empty<string>() };
-        }
-
         int errorCount = 0;
         int warningCount = 0;
         int exceptionCount = 0;
         int scannedLines = 0;
-        long scannedBytes = 0;
         bool truncated = false;
         var samples = new List<string>(maxSamples);
-
-        try
+        var files = new List<string>(2);
+        var readErrors = new List<string>();
+        string? primaryFile = null;
+        foreach (string name in new[] { "Player.stderr.log", "Player.log", "Harness.log" })
         {
-            using var stream = new FileStream(hitPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-            string? line;
-            while ((line = reader.ReadLine()) is not null)
+            if (name == "Harness.log" && primaryFile is not null) break;
+            try
             {
-                scannedLines++;
-                scannedBytes += Encoding.UTF8.GetByteCount(line) + 1;
-                if (scannedLines > maxLines || scannedBytes > maxBytes)
+                string path = paths.Within(directory, name);
+                if (!File.Exists(path)) continue;
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                int fileLines = 0;
+                long fileBytes = 0;
+                string? line;
+                while ((line = reader.ReadLine()) is not null)
                 {
-                    truncated = true;
-                    break;
+                    fileBytes += Encoding.UTF8.GetByteCount(line) + 1;
+                    if (fileLines == maxLines || fileBytes > maxBytes)
+                    {
+                        truncated = true;
+                        break;
+                    }
+                    fileLines++;
+                    scannedLines++;
+                    string trimmed = line.Trim();
+                    bool isException = trimmed.Contains("Exception:", StringComparison.Ordinal) ||
+                        trimmed.StartsWith("Exception ", StringComparison.Ordinal) ||
+                        trimmed.Contains("NullReferenceException", StringComparison.Ordinal) ||
+                        trimmed.Contains("MissingMethodException", StringComparison.Ordinal);
+                    bool isError = isException ||
+                        trimmed.StartsWith("[Error]", StringComparison.OrdinalIgnoreCase) ||
+                        trimmed.StartsWith("Error:", StringComparison.OrdinalIgnoreCase) ||
+                        trimmed.Contains(" [Error] ", StringComparison.OrdinalIgnoreCase) ||
+                        trimmed.Contains("XML error:", StringComparison.OrdinalIgnoreCase) ||
+                        trimmed.Contains("Could not resolve cross-reference", StringComparison.OrdinalIgnoreCase);
+                    if (isError)
+                    {
+                        errorCount++;
+                        if (isException) exceptionCount++;
+                        if (samples.Count < maxSamples) samples.Add(Short(trimmed, 240));
+                    }
+                    else if (trimmed.StartsWith("[Warning]", StringComparison.OrdinalIgnoreCase) ||
+                        trimmed.StartsWith("Warning:", StringComparison.OrdinalIgnoreCase) ||
+                        trimmed.Contains(" [Warning] ", StringComparison.OrdinalIgnoreCase))
+                        warningCount++;
                 }
-
-                string trimmed = line.Trim();
-                if (trimmed.Length == 0) continue;
-
-                bool isException = trimmed.Contains("Exception:", StringComparison.Ordinal) ||
-                    trimmed.StartsWith("Exception ", StringComparison.Ordinal) ||
-                    trimmed.Contains("NullReferenceException", StringComparison.Ordinal) ||
-                    trimmed.Contains("MissingMethodException", StringComparison.Ordinal);
-                bool isError = !isException && (
-                    trimmed.StartsWith("[Error]", StringComparison.OrdinalIgnoreCase) ||
-                    trimmed.StartsWith("Error:", StringComparison.OrdinalIgnoreCase) ||
-                    trimmed.Contains(" [Error] ", StringComparison.OrdinalIgnoreCase) ||
-                    trimmed.Contains("XML error:", StringComparison.OrdinalIgnoreCase) ||
-                    trimmed.Contains("Could not resolve cross-reference", StringComparison.OrdinalIgnoreCase));
-                bool isWarning = !isException && !isError && (
-                    trimmed.StartsWith("[Warning]", StringComparison.OrdinalIgnoreCase) ||
-                    trimmed.StartsWith("Warning:", StringComparison.OrdinalIgnoreCase) ||
-                    trimmed.Contains(" [Warning] ", StringComparison.OrdinalIgnoreCase));
-
-                if (isException)
-                {
-                    exceptionCount++;
-                    errorCount++;
-                    if (samples.Count < maxSamples) samples.Add(Short(trimmed, 240));
-                }
-                else if (isError)
-                {
-                    errorCount++;
-                    if (samples.Count < maxSamples) samples.Add(Short(trimmed, 240));
-                }
-                else if (isWarning)
-                {
-                    warningCount++;
-                }
+                files.Add(name);
+                if (name != "Player.stderr.log") primaryFile = name;
             }
-        }
-        catch (Exception ex) when (IsInputError(ex))
-        {
-            return new { available = false, file = hitName, errorCount = 0, warningCount = 0, exceptionCount = 0, scannedLines = 0, truncated = false, samples = Array.Empty<string>(), reason = ex.Message };
+            catch (Exception ex) when (IsInputError(ex))
+            {
+                readErrors.Add(name + "：" + ex.Message);
+                truncated = true;
+            }
         }
 
         return new
         {
-            available = true,
-            file = hitName,
+            available = files.Count > 0,
+            file = primaryFile ?? files.FirstOrDefault(),
+            files,
             errorCount,
             warningCount,
             exceptionCount,
             scannedLines,
             truncated,
-            samples = samples.ToArray()
+            samples,
+            reason = readErrors.Count == 0 ? null : string.Join("；", readErrors)
         };
     }
 
     private string CheckedRunDirectory(JsonElement storage, string path)
     {
         RequireOnline(storage);
-        string root = paths.Validate(Text(storage, "runsRoot"));
+        return CheckedRunDirectory(Text(storage, "runsRoot"), path);
+    }
+
+    private string CheckedRunDirectory(string runsRoot, string path)
+    {
+        string root = paths.Validate(runsRoot);
         string run = DirectoryPath(path);
         if (!string.Equals(Path.GetDirectoryName(run), root, StringComparison.OrdinalIgnoreCase) || !RunIdPattern.IsMatch(Path.GetFileName(run)))
             throw new ArgumentException("运行目录必须是当前测试存储中的正式 RunId 目录。");
@@ -1536,9 +1665,28 @@ public sealed partial class AutomationService : IDisposable
         return new AutomationCommand(shell, args.ToArray(), "& " + Quote(shell) + " " + string.Join(" ", args.Select(Quote)), kind, session, requiresStorage);
     }
 
+    private string? cachedPowerShellExecutable;
+
+    // 枚举本机所有就绪固定磁盘盘符；异常时回退到常见盘符列表。
+    private static IEnumerable<string> EnumerateFixedDrives()
+    {
+        try
+        {
+            string[] drives = DriveInfo.GetDrives()
+                .Where(d => d.DriveType == DriveType.Fixed && d.IsReady && d.Name.Length >= 1)
+                .Select(d => d.Name[..1])
+                .ToArray();
+            if (drives.Length > 0) return drives;
+        }
+        catch { }
+        return ["C", "D", "E", "F", "G"];
+    }
+
     // 与 build.bat 一致，优先选用已安装的 PowerShell 7 宿主，不修改任何执行策略；未安装时回退到系统 Windows PowerShell。
     private string ResolvePowerShellExecutable()
     {
+        string? cached = cachedPowerShellExecutable;
+        if (!string.IsNullOrEmpty(cached) && File.Exists(cached)) return cached;
         var candidates = new List<string>();
         string? pathEnv = Environment.GetEnvironmentVariable("PATH");
         if (!string.IsNullOrWhiteSpace(pathEnv))
@@ -1560,11 +1708,17 @@ public sealed partial class AutomationService : IDisposable
             try
             {
                 string validated = paths.Validate(candidate);
-                if (File.Exists(validated)) return validated;
+                if (File.Exists(validated))
+                {
+                    cachedPowerShellExecutable = validated;
+                    return validated;
+                }
             }
             catch (Exception ex) when (IsInputError(ex)) { }
         }
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
+        string fallback = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
+        cachedPowerShellExecutable = fallback;
+        return fallback;
     }
 
     private AutomationCommand Controller(string[] arguments, string kind)

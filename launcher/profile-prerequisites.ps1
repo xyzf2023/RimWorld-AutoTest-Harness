@@ -25,7 +25,7 @@ $profileSelection = Resolve-LauncherProfile $repoRoot $ProfileName $ProfilePath 
 $ProfileName = $profileSelection.Name
 if ($ProfilePath) { Assert-LauncherProfileInputs $profileSelection.Root }
 $utf8 = New-Object Text.UTF8Encoding($false)
-$RimWorldPath = [IO.Path]::GetFullPath($RimWorldPath)
+$RimWorldPath = Resolve-LauncherProfileFileSystemPath $RimWorldPath
 
 function Require([bool]$Condition,[string]$Message){if(-not $Condition){throw $Message}}
 function Get-Optional($Object,[string]$Name){if($null-eq$Object){return $null};$p=$Object.PSObject.Properties[$Name];if($null-eq$p){return $null};return $p.Value}
@@ -55,7 +55,7 @@ $evidence = [ordered]@{
     rimWorldPath = $RimWorldPath
     modsConfigPath = $ModsConfigPath
     prerequisiteDeclaration = $PrerequisiteDeclaration
-    harnessHead = (& git -C $repoRoot rev-parse HEAD 2>$null | Out-String).Trim()
+    harnessHead = $(try { if (Get-Command git -ErrorAction SilentlyContinue) { (& git -C $repoRoot rev-parse HEAD 2>$null | Out-String).Trim() } else { '' } } catch { '' })
 }
 
 # --- parse ModsConfig.xml (hardened XML: no DTD, no external resolver, activeMods only) ---

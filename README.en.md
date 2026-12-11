@@ -17,7 +17,7 @@ RimWorld AutoTest Harness is a local testing and save-performance diagnostic fra
 - Keep one RimWorld process alive across multiple XML plans with warm runtime sessions and in-process baseline save resets.
 - Define custom maps, pawns, resources, skills, and research in a single JSON start preset.
 - Profile any existing `.rws` save at Paused, 1x, and 3x speeds to pinpoint top-cost mods, methods, and GC allocations.
-- Switch between **Standard Pool Mode** (default, full slot isolation) and **Lightweight Direct Mode** (zero game copy, all mods junction-linked, no slot sync required; supported for both single runs and warm sessions) via CLI or the Web Control Panel.
+- Switch between **Standard Pool Mode** (default, full slot isolation, with configurable stale-slot recovery `Manual` / `AutoRecover`) and **Lightweight Direct Mode** (zero game copy, all mods junction-linked, no slot sync required; supported for both single runs and warm sessions) via CLI or the Web Control Panel.
 - Control runs from your browser via `start-panel.bat` (with Light/Dark themes and an EN/中文 toggle), or let AI agents call the 17 built-in MCP tools directly.
 
 ## Architecture
@@ -57,7 +57,7 @@ $env:RIMWORLD_DIR = 'C:\Program Files (x86)\Steam\steamapps\common\RimWorld'
 .\launcher\run-tests.ps1 -Profile default -Case 'Harness.SelfTest.Basic'
 ```
 
-Prefer zero game copying and a 1-minute setup? Switch to **Lightweight Direct Mode** (direct Steam launch + junction-linked mods, while still keeping isolated saves/logs and skipping Steam init):
+Prefer zero game copying and a 1-minute setup? After binding your dedicated data directory (`configure-storage.ps1`), switch to **Lightweight Direct Mode** (direct Steam launch + junction-linked mods, no slot sync required; run data defaults to `<DataRoot>/lightweight/` and pauses if the bound volume is offline or mismatched):
 
 ```powershell
 .\launcher\configure-mode.ps1 -Mode Lightweight -RimWorldPath 'C:\Program Files (x86)\Steam\steamapps\common\RimWorld'

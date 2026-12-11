@@ -14,6 +14,7 @@ namespace UnityEngine
 {
     internal static class Application { public static bool runInBackground = false; }
     internal static class Screen { public static int width = 0, height = 0; public static bool fullScreen = false; }
+    internal static class Debug { public static void LogWarning(object value) { } }
 }
 namespace Waylith { internal static class Time { public static int FrameCount; } }
 namespace RimWorldAutoTestHarness.Bootstrap

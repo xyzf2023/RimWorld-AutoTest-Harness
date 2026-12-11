@@ -180,14 +180,16 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
                 {
                     report.Add(caseId, phase.ToString(), stepIndex, step.ElementName,
                         "<" + step.ElementName +
-                        "> must contain exactly one predicate in TestCase '" + caseId + "'.");
+                        "> must contain exactly one predicate in TestCase '" + caseId + "'.",
+                        step.LineNumber, step.LinePosition);
                 }
                 else
                 {
                     report.Add(caseId, phase.ToString(), stepIndex, step.ElementName,
                         "<" + step.ElementName + "> child count must be " +
                         spec.MinimumChildren + ".." + spec.MaximumChildren +
-                        " in TestCase '" + caseId + "'.");
+                        " in TestCase '" + caseId + "'.",
+                        step.LineNumber, step.LinePosition);
                 }
             }
 

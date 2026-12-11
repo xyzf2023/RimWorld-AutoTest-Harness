@@ -3,7 +3,8 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
 
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$tempRoot = Join-Path $repoRoot ('TestResults\rath-lw-warm-smoke-' + [guid]::NewGuid().ToString('N'))
+. (Join-Path $repoRoot 'launcher\lib\HarnessStorage.ps1')
+$tempRoot = Join-Path (Get-HarnessTaskRoot 'lightweight-warm-session-smoke' -ExecutionMode Standard) ([guid]::NewGuid().ToString('N'))
 $dataRoot = Join-Path $tempRoot 'data'
 $recordsRoot = Join-Path $tempRoot 'records'
 $fakeSteam = Join-Path $tempRoot 'FakeRimWorld'
@@ -85,9 +86,12 @@ try {
     $fakeManifest.pid = $selfProc.Id
     $fakeManifest.processStartTimeUtc = $selfProc.StartTime.ToUniversalTime().ToString('o')
     [IO.File]::WriteAllText($manifestPath, ($fakeManifest | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
+    $activeId = [IO.Path]::GetFileName($fakeRunDir)
+    Set-HarnessRunSummary $activeId @{status='Completed'; evidence="lightweight/runs/$activeId"} -New
 
     foreach ($id in @('20261210-013001-bbbbbb', '20261210-013002-cccccc', '20261210-013003-dddddd')) {
         [void][IO.Directory]::CreateDirectory((Join-Path $lwRuns $id))
+        Set-HarnessRunSummary $id @{status='Completed'; evidence="lightweight/runs/$id"} -New
     }
     $lwStorage = Get-HarnessLightweightStorageConfiguration
     $removed = Invoke-LightweightRunCleanup -RunsRoot $lwRuns -MaxRetainedRuns 2 -ActivePath $lwStorage.ActivePath

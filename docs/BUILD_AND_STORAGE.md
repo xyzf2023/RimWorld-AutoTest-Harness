@@ -12,15 +12,15 @@
 .\launcher\configure-storage.ps1 -DataRoot 'C:\RimWorld-AutoTest-Data'
 ```
 
-- **轻量直连模式（`Lightweight`）**：直接运行主盘 Steam 里的 RimWorld（零游戏拷贝、所有 MOD 走目录联接、免工具整份拷贝、默认使用仓库内 `runs/lightweight/` 并滚动保留最近 10 轮、空间门槛降至 256 MiB），无需绑定独立数据盘和同步槽位：
+- **轻量直连模式（`Lightweight`）**直接运行 Steam 里的 RimWorld，所有 MOD 走目录联接，免同步槽位。先绑定专用测试目录。运行数据默认写入绑定目录的 `lightweight/`，滚动保留最近 10 轮，空间门槛为 256 MiB。
 
 ```powershell
 .\launcher\configure-mode.ps1 -Mode Lightweight -RimWorldPath 'C:\Program Files (x86)\Steam\steamapps\common\RimWorld'
 ```
 
-- 标准模式绑定信息保存在 `runs/records/storage.json`，每次启动自动核对卷身份、可写性与剩余空间；测试盘离线或换盘时暂停任务，不静默回退。
+- 两种模式共用 `runs/records/storage.json` 中的磁盘绑定。每次启动前核对卷身份、目录标记、可写性和剩余空间。测试盘离线或身份不符时暂停任务。
 - 轻量模式使用单进程互斥锁且绝不向 Steam 主目录写入或清理文件；测试期间避免 Steam 更新游戏，Windows 下常驻会话运行中可能锁住待测 MOD DLL（重编译前需先停会话）。有活跃任务或常驻会话时拒绝切换模式。
-- **临时目录覆盖（可选）**：可在当前进程设置 `RATH_DATA_ROOT`（以及配套的 `RATH_RECORDS_ROOT`）指向独立本地空目录，不改写原绑定；该模式下拒绝执行 `configure-storage.ps1`。
+- **临时目录覆盖（可选）**可通过 `RATH_DATA_ROOT` 和 `RATH_RECORDS_ROOT` 隔离当前进程的数据和记录。轻量模式的临时数据目录仍须位于已绑定的测试目录内，并校验原绑定。使用目录覆盖时，`configure-storage.ps1` 会拒绝修改绑定。
 
 ### 测试数据放在哪里
 
@@ -62,9 +62,9 @@ $env:RIMWORLD_DIR = 'C:\Program Files (x86)\Steam\steamapps\common\RimWorld'
 .\launcher\game-pool.ps1 -Action Status
 ```
 
-- **同步规则**：Steam 版本更新后，待运行中任务退出，对所有已初始化槽位重新执行 `Sync`。开放 3 号及以上槽位前，需先在 1 号或 2 号槽完成一次同版自测与复位。
-- **磁盘策略**：池所在卷默认保留 **3 GiB** 底线，另为本轮预留 **1 GiB** 及待复制输入大小，可通过 `runs/game-pool/resource-policy.json`（`DiskFloor`、`DiskReserve`、`StableSeconds`）调整；`-PoolWaitSeconds` 默认 120 秒。
-- **隔离与恢复**：游戏退出后若子进程未按期退出，槽位进入 `Quarantined` 保留现场。核实进程退出后执行 `Reset`；仅在用户明确授权并核实 `RunId` 后才可执行 `ForceRelease`。详见 [槽位恢复与强制释放](GAME_POOL_REBOOT_RECOVERY.md)。
+- **同步规则**：Steam 版本更新后，待运行中任务退出，对所有已初始化槽位重新执行 `Sync`。已配置的槽位均可直接执行 `Sync` 初始化。
+- **磁盘策略**：池所在卷默认保留 **3 GiB** 底线，另为本轮预留 **1 GiB** 及待复制输入大小，可通过 `runs/game-pool/resource-policy.json`（`DiskFloor`、`DiskReserve`）调整；`-PoolWaitSeconds` 默认 120 秒。
+- **隔离与恢复**：游戏异常中断后槽位会按 `StaleSlotRecovery` 策略处理（`Manual` 保留现场等待手动 `Reset`，`AutoRecover` 在核实旧进程与 Windows Job 已退出后自动洗回基线继续运行；未配置默认 `Manual`）。普通 `Reset` 核实旧进程已退出后直接复位；仅在旧进程仍存活且用户明确授权时执行 `Reset -Force`。详见 [隔离槽位恢复与强复位说明](GAME_POOL_REBOOT_RECOVERY.md)。
 
 ## 目录导航
 

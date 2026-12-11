@@ -41,12 +41,24 @@ namespace RimWorldAutoTestHarness.Controller.Monitoring
                 FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose))
             using (var stop = CancellationTokenSource.CreateLinkedTokenSource(ct))
             {
+                EventHandler onExited = (sender, args) =>
+                {
+                    try { stop.Cancel(); }
+                    catch (ObjectDisposedException) { }
+                };
                 owner.EnableRaisingEvents = true;
-                owner.Exited += (sender, args) => stop.Cancel();
-                if (owner.HasExited) return 0;
-                try { await listener.ServeAsync(stop.Token); }
-                catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
-                return 0;
+                owner.Exited += onExited;
+                try
+                {
+                    if (owner.HasExited) return 0;
+                    try { await listener.ServeAsync(stop.Token); }
+                    catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+                    return 0;
+                }
+                finally
+                {
+                    owner.Exited -= onExited;
+                }
             }
         }
 

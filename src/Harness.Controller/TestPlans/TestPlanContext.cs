@@ -165,6 +165,10 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
 
         public string ResolveString(string raw)
         {
+            if (raw == null || !raw.StartsWith("$", StringComparison.Ordinal))
+            {
+                return raw;
+            }
             object value = ResolveValue(raw);
             return value == null ? null : Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture);
         }

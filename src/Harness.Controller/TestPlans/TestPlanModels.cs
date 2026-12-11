@@ -20,8 +20,6 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
         public bool ObserveFramePerformanceSpecified;
         public string FramePerformanceBaseline;
         public bool UsesNamespaces;
-        public string VisualReadyElementName;
-        public string VisualReadyAttributeValue;
         public List<TestCaseModel> Cases = new List<TestCaseModel>();
         public List<TestPlanValidationError> ValidationErrors = new List<TestPlanValidationError>();
     }

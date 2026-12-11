@@ -236,7 +236,7 @@ namespace RimWorldAutoTestHarness.Controller
                     cancellationToken);
 
                 JsonObject output = new JsonObject();
-                output.Add("ok", runResult.Error == 0 && runResult.Fail == 0);
+                output.Add("ok", runResult.ExitCode == 0);
                 output.Add("command", "test-plan");
                 output.Add("runId", runResult.RunId);
                 output.Add("attemptId", runResult.AttemptId);
@@ -397,16 +397,17 @@ namespace RimWorldAutoTestHarness.Controller
             Options options,
             CancellationToken cancellationToken)
         {
-            if (string.IsNullOrWhiteSpace(options.SaveName))
+            string saveName = !string.IsNullOrWhiteSpace(options.SaveName) ? options.SaveName : options.Name;
+            if (string.IsNullOrWhiteSpace(saveName))
             {
-                throw new ArgumentException("--name is required for scenario-save.");
+                throw new ArgumentException("--save-name is required for scenario-save.");
             }
 
             using (AgentClient bridge = await OpenSessionAsync(options, cancellationToken))
             {
                 JsonObject result = await ScenarioSemanticService.SaveAsync(
                     bridge,
-                    options.SaveName,
+                    saveName,
                     cancellationToken);
                 WriteOutput(result);
             }
@@ -418,16 +419,17 @@ namespace RimWorldAutoTestHarness.Controller
             Options options,
             CancellationToken cancellationToken)
         {
-            if (string.IsNullOrWhiteSpace(options.SaveName))
+            string saveName = !string.IsNullOrWhiteSpace(options.SaveName) ? options.SaveName : options.Name;
+            if (string.IsNullOrWhiteSpace(saveName))
             {
-                throw new ArgumentException("--name is required for scenario-load.");
+                throw new ArgumentException("--save-name is required for scenario-load.");
             }
 
             using (AgentClient bridge = await OpenSessionAsync(options, cancellationToken))
             {
                 JsonObject result = await ScenarioSemanticService.LoadAsync(
                     bridge,
-                    options.SaveName,
+                    saveName,
                     cancellationToken);
                 WriteOutput(result);
             }
@@ -1090,7 +1092,8 @@ namespace RimWorldAutoTestHarness.Controller
                 }
             }
 
-            Console.WriteLine(output.ToJsonString());
+            // 对整段输出 JSON 统一脱敏，避免 details 字段泄露会话密钥。
+            Console.WriteLine(Redact(output.ToJsonString()));
         }
 
         private static string Redact(string text)
@@ -1287,7 +1290,7 @@ namespace RimWorldAutoTestHarness.Controller
             if (positional.Count == 0)
             {
                 throw new ArgumentException(
-                    "A command is required: listen, listener-status, discover, status, tools, call, pause, step, logs, operations, " +
+                    "A command is required: listen, listener-status, discover, status, tools, call, profile-save, runtime-agent, pause, step, logs, operations, " +
                     "debug-ready, wait-loaded, game-info, prepare, game-ensure-ready, game-pause, game-step, " +
                     "pawn-find, pawn-snapshot, action-draft, action-move, evidence-logs, evidence-operations, " +
                     "thing-spawn, scene-designate, mod-settings-get, mod-settings-set, scenario-save, scenario-load, warm-init, warm-reset, " +
@@ -1431,6 +1434,8 @@ namespace RimWorldAutoTestHarness.Controller
                 output.Add("ok", true);
                 output.Add("transport", "DirectRuntimeAgent");
                 output.Add("response", JsonValue.FromObject(responseJson));
+                WriteOutput(output);
+                return 0;
             }
             catch (Exception ex)
             {
@@ -1442,14 +1447,13 @@ namespace RimWorldAutoTestHarness.Controller
                     : ex.GetType().Name);
                 output.Add("ok", false);
                 output.Add("error", error);
+                WriteOutput(output);
+                return 2;
             }
             finally
             {
                 client.Disconnect();
             }
-
-            WriteOutput(output);
-            return 0;
         }
 
         private sealed class Options

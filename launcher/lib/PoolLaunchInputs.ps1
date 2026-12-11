@@ -19,7 +19,10 @@ function Assert-PoolInputDirectory([string]$Path) {
 # 显式启用 -AllowLinked 时，仅将业务 MOD 来源的联接/符号链接解析为规范实体目录，后续仍走全量实文件校验与快照复制。
 function Resolve-PoolModSourcePath([string]$Path, [switch]$AllowLinked) {
     if ([string]::IsNullOrWhiteSpace($Path)) { throw 'ModSource requires a nonempty package directory.' }
-    $full = [IO.Path]::GetFullPath($Path)
+    $provider = $null
+    $drive = $null
+    $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path, [ref]$provider, [ref]$drive)
+    if ($provider.Name -ne 'FileSystem') { throw "ModSource requires a filesystem path: $Path" }
     if (-not $AllowLinked) { return $full }
     if (-not [IO.Directory]::Exists($full)) { throw "ModSource directory was not found: $full" }
     if (-not ('RathPool.FinalPathResolver' -as [type])) {
@@ -285,21 +288,27 @@ function Invoke-PoolWorker($Parameters,[string]$RepoRoot) {
         elseif ($Parameters['Case']) { $Parameters['Case'] } else { 'Harness.SelfTest.Basic' }
     $evidenceRelative = if ($isLightweight) { "lightweight/runs/$runId" } else { "runs/$runId" }
     Set-HarnessRunSummary $runId @{status='Preparing'; requestedCase=$requested; executionMode=$executionMode; modsLinked=$isLightweight; evidence=$evidenceRelative} -New
+    $runPin = $null
     try {
         $runs = Get-HarnessModeRunsRoot -ExecutionMode $executionMode
         Assert-PoolInputDirectory $runs
-        $runDirectory = (New-Item -Path (Join-Path $runs $runId) -ItemType Directory -ErrorAction Stop).FullName
         if ($isLightweight) {
-            $lwStorage = Get-HarnessLightweightStorageConfiguration
-            [void](Invoke-LightweightRunCleanup -RunsRoot $runs -MaxRetainedRuns $lwStorage.MaxRetainedRuns -ActivePath $lwStorage.ActivePath -PreserveRunId $runId)
+            Set-HarnessRunSummary $runId @{lightweightDataRoot=[IO.Path]::GetDirectoryName($runs)}
         }
+        $runDirectory = (New-Item -Path (Join-Path $runs $runId) -ItemType Directory -ErrorAction Stop).FullName
+        if ($isLightweight) { $runPin = Open-LightweightRunPin $runDirectory }
     } catch {
         Set-HarnessRunSummary $runId @{status='Blocked'; cause=$_.Exception.Message}
         throw
     }
-    Write-Host "[Harness Launcher] Run directory: $runDirectory"
-    $requestStages = New-HarnessLaunchStages $runDirectory $runId
+    $requestStages = $null
     try {
+        Write-Host "[Harness Launcher] Run directory: $runDirectory"
+        $requestStages = New-HarnessLaunchStages $runDirectory $runId
+        if ($isLightweight) {
+            $lwStorage = Get-HarnessLightweightStorageConfiguration
+            [void](Invoke-LightweightRunCleanup -RunsRoot $runs -MaxRetainedRuns $lwStorage.MaxRetainedRuns -ActivePath $lwStorage.ActivePath -PreserveRunId $runId)
+        }
         $identity = @{ runId=$runId; pid=$PID; startTicks=[string][Diagnostics.Process]::GetCurrentProcess().StartTime.ToUniversalTime().Ticks }
         [IO.File]::WriteAllText((Join-Path $runDirectory 'PoolRequester.json'),($identity | ConvertTo-Json))
         $request = @{}
@@ -335,11 +344,15 @@ function Invoke-PoolWorker($Parameters,[string]$RepoRoot) {
         $stderr = Join-Path $runDirectory 'PoolWorker.stderr.log'
         $worker = Start-HarnessWorker (Join-Path $PSHOME $hostName) $hostArgs $stdout $stderr
     } catch {
-        Set-HarnessRunSummary $runId @{status='Blocked'; cause=$_.Exception.Message}
-        if ($requestStages.pending -eq 'startWorker') {
-            Add-HarnessStageRecord $requestStages $runId 'Launcher' 'requestPrepared' proven 'PoolRequester.json'
+        try {
+            Set-HarnessRunSummary $runId @{status='Blocked'; cause=$_.Exception.Message}
+            if ($requestStages -and $requestStages.pending -eq 'startWorker') {
+                Add-HarnessStageRecord $requestStages $runId 'Launcher' 'requestPrepared' proven 'PoolRequester.json'
+            }
+            if ($requestStages) { Write-HarnessLaunchFailure $requestStages 'POOL_REQUEST_FAILED' $_.Exception.Message }
+        } finally {
+            if ($runPin) { $runPin.Dispose() }
         }
-        Write-HarnessLaunchFailure $requestStages 'POOL_REQUEST_FAILED' $_.Exception.Message
         throw
     }
     $handoff = Join-Path $runDirectory 'PoolHandoff.json'
@@ -364,8 +377,8 @@ function Invoke-PoolWorker($Parameters,[string]$RepoRoot) {
                 Set-HarnessRunSummary $runId @{status='Failed'; cause="工作进程异常退出，退出码 $($worker.ExitCode)。"}
             }
         }
-        Get-Content -LiteralPath $stdout | ForEach-Object { Write-Host $_ }
-        Get-Content -LiteralPath $stderr | ForEach-Object { [Console]::Error.WriteLine($_) }
+        Get-Content -LiteralPath $stdout -Encoding UTF8 | ForEach-Object { Write-Host $_ }
+        Get-Content -LiteralPath $stderr -Encoding UTF8 | ForEach-Object { [Console]::Error.WriteLine($_) }
         if ($worker.ExitCode -ne 0 -and ![IO.File]::Exists((Join-Path $runDirectory 'LauncherError.json'))) {
             $snapshot = Read-HarnessLaunchSnapshot $runDirectory -RequesterPid $PID
             if ($snapshot) { $requestStages.report = $snapshot }
@@ -382,7 +395,10 @@ function Invoke-PoolWorker($Parameters,[string]$RepoRoot) {
                 $null = Get-HarnessModeRunsRoot -ExecutionMode $executionMode -ReadOnly
                 [IO.File]::WriteAllText($cancelFile,'cancel')
             }
-        } finally { $worker.Dispose() }
+        } finally {
+            $worker.Dispose()
+            if ($runPin) { $runPin.Dispose() }
+        }
     }
 }
 

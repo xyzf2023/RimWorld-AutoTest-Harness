@@ -20,22 +20,33 @@ $OutputEncoding = [Text.UTF8Encoding]::new($false)
 . (Join-Path $PSScriptRoot 'lib/HarnessStorage.ps1')
 . (Join-Path $PSScriptRoot 'lib/RuntimeMode.ps1')
 
-if ($Status -or (-not $PSBoundParameters.ContainsKey('Mode'))) {
-    $cfg = Get-HarnessRuntimeModeConfiguration
-    $lw = Get-HarnessLightweightStorageConfiguration
-    $active = Get-LightweightActiveRecord -ActivePath $lw.ActivePath
+function Write-HarnessModeStatus($Config) {
+    $lw = $null
+    $active = $null
+    $storageReason = ''
+    try {
+        $lw = Get-HarnessLightweightStorageConfiguration
+        Assert-HarnessModeStorageOnline $lw
+        $active = Get-LightweightActiveRecord -ActivePath $lw.ActivePath -RequireReadable
+    } catch { $storageReason = $_.Exception.Message }
     [pscustomobject]@{
-        ExecutionMode       = $cfg.ExecutionMode
-        IsConfigured        = $cfg.IsConfigured
-        RimWorldPath        = $cfg.RimWorldPath
-        LightweightDataRoot = $lw.DataRoot
-        LightweightRunsRoot = $lw.RunsRoot
-        MaxRetainedRuns     = $cfg.MaxRetainedRuns
+        ExecutionMode       = $Config.ExecutionMode
+        IsConfigured        = $Config.IsConfigured
+        RimWorldPath        = $Config.RimWorldPath
+        LightweightDataRoot = if ($lw) { $lw.DataRoot } else { '' }
+        LightweightRunsRoot = if ($lw) { $lw.RunsRoot } else { '' }
+        LightweightStorageOnline = -not $storageReason
+        LightweightStorageReason = $storageReason
+        MaxRetainedRuns     = $Config.MaxRetainedRuns
         LightweightActive   = ($null -ne $active -and $active.IsAlive)
         LightweightActiveRunId = if ($null -ne $active -and $active.IsAlive) { [string]$active.Record.runId } else { '' }
-        ConfigPath          = $cfg.ConfigPath
-        UpdatedAtUtc        = $cfg.UpdatedAtUtc
+        ConfigPath          = $Config.ConfigPath
+        UpdatedAtUtc        = $Config.UpdatedAtUtc
     } | ConvertTo-Json -Depth 4
+}
+
+if ($Status -or (-not $PSBoundParameters.ContainsKey('Mode'))) {
+    Write-HarnessModeStatus (Get-HarnessRuntimeModeConfiguration)
     return
 }
 
@@ -47,13 +58,4 @@ $updated = Set-HarnessRuntimeModeConfiguration `
     -ClearRimWorldPath:$ClearRimWorldPath `
     -ClearLightweightDataRoot:$ClearDataRoot
 
-$lwAfter = Get-HarnessLightweightStorageConfiguration
-[pscustomobject]@{
-    ExecutionMode       = $updated.ExecutionMode
-    RimWorldPath        = $updated.RimWorldPath
-    LightweightDataRoot = $lwAfter.DataRoot
-    LightweightRunsRoot = $lwAfter.RunsRoot
-    MaxRetainedRuns     = $updated.MaxRetainedRuns
-    ConfigPath          = $updated.ConfigPath
-    UpdatedAtUtc        = $updated.UpdatedAtUtc
-} | ConvertTo-Json -Depth 4
+Write-HarnessModeStatus $updated

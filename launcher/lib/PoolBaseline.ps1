@@ -33,16 +33,11 @@ function Get-PoolFixtureRoot([string]$Path) {
     return ''
 }
 
-function Get-PoolLegacyRoot {
-    return [IO.Path]::Combine($script:poolRunsRoot,'game-pool')
-}
-
 function Assert-PoolBaselineSlotPath([string]$SlotRoot, [string]$SteamGamePath) {
     $path = [IO.DirectoryInfo]::new($SlotRoot)
-    if ($path.Name -cnotmatch '^slot-[123]$') { throw "ResetFailure: invalid slot $SlotRoot" }
+    if ($path.Name -cnotmatch '^slot-([1-9]|1[0-6])$') { throw "ResetFailure: invalid slot $SlotRoot" }
     $fixture = Get-PoolFixtureRoot $path.FullName
     $expected = if ($fixture) { $fixture }
-        elseif ($path.Parent.FullName -eq (Get-PoolLegacyRoot)) { Get-PoolLegacyRoot }
         else { [IO.Path]::Combine((Get-HarnessRunsRoot -ReadOnly),'game-pool') }
     if ($path.Parent.FullName -ne $expected -or (Get-PoolFixtureRoot $SteamGamePath) -ne $fixture) {
         throw "ResetFailure: source or slot is outside its pool: $SlotRoot"
@@ -345,6 +340,7 @@ function Get-PoolCapacityPolicy([string]$PoolRoot = '') {
     }
     $slotCount = if ($isFixture) { 3 } else { 1 }
     $maxConcurrency = 1
+    $staleSlotRecovery = 'Manual'
     $candidates = @()
     if (-not [string]::IsNullOrWhiteSpace($PoolRoot)) {
         $candidates += (Join-Path $PoolRoot 'pool-capacity.json')
@@ -369,58 +365,72 @@ function Get-PoolCapacityPolicy([string]$PoolRoot = '') {
                 } elseif ($maxConcurrency -gt $slotCount) {
                     $maxConcurrency = $slotCount
                 }
+                $staleSlotRecovery = 'Manual'
+                if ($raw.PSObject.Properties['staleSlotRecovery'] -and [string]$raw.staleSlotRecovery -in @('Manual','AutoRecover')) {
+                    $staleSlotRecovery = [string]$raw.staleSlotRecovery
+                }
                 break
             } catch { }
         }
     }
-    return [pscustomobject]@{ SlotCount = $slotCount; MaxConcurrency = $maxConcurrency }
+    if (-not $staleSlotRecovery) { $staleSlotRecovery = 'Manual' }
+    return [pscustomobject]@{ SlotCount = $slotCount; MaxConcurrency = $maxConcurrency; StaleSlotRecovery = $staleSlotRecovery }
 }
 
-# 更新游戏池槽位上限与并发上限，禁止缩容到存在活动或隔离槽位的范围之外。
-function Set-PoolCapacityPolicy([string]$PoolRoot, [int]$SlotCount, [int]$MaxConcurrency) {
+# 更新游戏池槽位上限、并发上限与异常中断恢复策略，禁止缩容到存在活动或隔离槽位的范围之外。
+function Set-PoolCapacityPolicy([string]$PoolRoot, [int]$SlotCount, [int]$MaxConcurrency, [string]$StaleSlotRecovery = '') {
     if ($SlotCount -lt 1 -or $SlotCount -gt 16) {
         throw "[PoolConfig] 槽位上限必须为 1 至 16，当前输入：$SlotCount。"
     }
     if ($MaxConcurrency -lt 1 -or $MaxConcurrency -gt $SlotCount) {
         throw "[PoolConfig] 并发上限必须为 1 至当前槽位上限（$SlotCount），当前输入：$MaxConcurrency。"
     }
+    $gate = $null
     if (-not [string]::IsNullOrWhiteSpace($PoolRoot) -and [IO.Directory]::Exists($PoolRoot)) {
-        foreach ($n in ($SlotCount + 1)..16) {
-            $slotDir = Join-Path $PoolRoot "slot-$n"
-            $leasePath = Join-Path $slotDir 'lease.json'
-            if ([IO.File]::Exists($leasePath)) {
-                $rec = Get-PoolSlotRecord $slotDir
-                if ($rec.Status -notin 'Ready','Uninitialized') {
-                    throw "[PoolConfig] 槽位 $n 当前状态为 $($rec.Status)，请先复位后再调小槽位上限。"
+        $gate = Open-PoolLeaseLock (Join-Path $PoolRoot 'pool.lock')
+        if (-not $gate) { throw '[Occupied] 游戏池正忙，无法同时修改容量配置，请稍后重试。' }
+    }
+    try {
+        $current = Get-PoolCapacityPolicy $PoolRoot
+        $resolvedRecovery = if ([string]::IsNullOrWhiteSpace($StaleSlotRecovery)) {
+            $current.StaleSlotRecovery
+        } elseif ($StaleSlotRecovery -in @('Manual','AutoRecover')) {
+            $StaleSlotRecovery
+        } else {
+            throw "[PoolConfig] 异常中断槽位恢复策略必须为 Manual 或 AutoRecover，当前输入：$StaleSlotRecovery。"
+        }
+        if ($SlotCount -lt 16 -and -not [string]::IsNullOrWhiteSpace($PoolRoot) -and [IO.Directory]::Exists($PoolRoot)) {
+            foreach ($n in ($SlotCount + 1)..16) {
+                $slotDir = Join-Path $PoolRoot "slot-$n"
+                $leasePath = Join-Path $slotDir 'lease.json'
+                if ([IO.File]::Exists($leasePath)) {
+                    $rec = Get-PoolSlotRecord $slotDir
+                    if ($rec.Status -notin 'Ready','Uninitialized') {
+                        throw "[PoolConfig] 槽位 $n 当前状态为 $($rec.Status)，请先复位后再调小槽位上限。"
+                    }
                 }
             }
         }
-    }
-    $payload = ([ordered]@{
-        schema = 1
-        slotCount = $SlotCount
-        maxConcurrency = $MaxConcurrency
-        updatedAtUtc = [DateTime]::UtcNow.ToString('o')
-    } | ConvertTo-Json)
-    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-    if (-not [string]::IsNullOrWhiteSpace($PoolRoot)) {
-        [void][IO.Directory]::CreateDirectory($PoolRoot)
-        $poolCfg = Join-Path $PoolRoot 'pool-capacity.json'
-        $tmp = "$poolCfg.$([guid]::NewGuid().ToString('N')).tmp"
-        [IO.File]::WriteAllText($tmp, $payload, $utf8NoBom)
-        if ([IO.File]::Exists($poolCfg)) { [IO.File]::Delete($poolCfg) }
-        [IO.File]::Move($tmp, $poolCfg)
-    }
-    try {
-        $recordsRoot = Get-HarnessRecordsRoot
-        if (-not [string]::IsNullOrWhiteSpace($recordsRoot)) {
-            [void][IO.Directory]::CreateDirectory($recordsRoot)
-            $localCfg = Join-Path $recordsRoot 'pool-capacity.json'
-            $tmpLocal = "$localCfg.$([guid]::NewGuid().ToString('N')).tmp"
-            [IO.File]::WriteAllText($tmpLocal, $payload, $utf8NoBom)
-            if ([IO.File]::Exists($localCfg)) { [IO.File]::Delete($localCfg) }
-            [IO.File]::Move($tmpLocal, $localCfg)
+        $payloadObj = [ordered]@{
+            schema = 1
+            slotCount = $SlotCount
+            maxConcurrency = $MaxConcurrency
+            staleSlotRecovery = $resolvedRecovery
+            updatedAtUtc = [DateTime]::UtcNow.ToString('o')
         }
-    } catch { }
-    return [pscustomobject]@{ SlotCount = $SlotCount; MaxConcurrency = $MaxConcurrency }
+        if (-not [string]::IsNullOrWhiteSpace($PoolRoot)) {
+            [void][IO.Directory]::CreateDirectory($PoolRoot)
+            Write-PoolLeaseRecord (Join-Path $PoolRoot 'pool-capacity.json') $payloadObj
+        }
+        try {
+            $recordsRoot = Get-HarnessRecordsRoot
+            if (-not [string]::IsNullOrWhiteSpace($recordsRoot)) {
+                [void][IO.Directory]::CreateDirectory($recordsRoot)
+                Write-PoolLeaseRecord (Join-Path $recordsRoot 'pool-capacity.json') $payloadObj
+            }
+        } catch { }
+        return [pscustomobject]@{ SlotCount = $SlotCount; MaxConcurrency = $MaxConcurrency; StaleSlotRecovery = $resolvedRecovery }
+    } finally {
+        if ($gate) { $gate.Dispose() }
+    }
 }

@@ -35,6 +35,12 @@ New-FixtureMod $harmony 'brrainz.harmony'
 $old = Join-Path $game 'Mods\OldPackage'
 New-FixtureMod $old 'test.poolmod'
 New-FixtureMod $workspace 'test.poolmod'
+Push-Location -LiteralPath $root
+try {
+    if ((Resolve-PoolModSourcePath '.\compiled-mod' -AllowLinked) -ne $workspace) {
+        throw '相对 ModSource 未按当前 PowerShell 文件系统位置解析。'
+    }
+} finally { Pop-Location }
 [IO.File]::WriteAllText((Join-Path $workspace 'Payload.txt'),'task build')
 [IO.File]::WriteAllText((Join-Path $old 'Payload.txt'),'original')
 $inactive = Join-Path $root 'inactive'

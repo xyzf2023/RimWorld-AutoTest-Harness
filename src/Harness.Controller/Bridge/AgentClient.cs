@@ -21,8 +21,8 @@ namespace RimWorldAutoTestHarness.Controller.Bridge
         {
             internal readonly SemaphoreSlim Requests = new SemaphoreSlim(1);
             internal NamedPipeRuntimeTransport Transport;
-            internal bool ReuseSupported;
-            internal bool BatchReadSupported;
+            internal volatile bool ReuseSupported;
+            internal volatile bool BatchReadSupported;
             internal int References = 1;
         }
 
@@ -662,10 +662,16 @@ namespace RimWorldAutoTestHarness.Controller.Bridge
                 disposed = true;
                 if (--connection.References != 0) return;
             }
-            // 等待已经进入的请求退出；队列保留给此前开始等待、随后应明确失败的调用。
-            connection.Requests.Wait();
-            try { connection.Transport?.Disconnect(); }
-            finally { connection.Requests.Release(); }
+            // 优先在可控超时内等待在途请求退出；超时后直接断开传输，避免释放线程被 120s 长请求永久阻塞。
+            if (connection.Requests.Wait(TimeSpan.FromSeconds(2)))
+            {
+                try { connection.Transport?.Disconnect(); }
+                finally { connection.Requests.Release(); }
+            }
+            else
+            {
+                connection.Transport?.Disconnect();
+            }
         }
     }
 }

@@ -139,22 +139,18 @@ namespace RimWorldAutoTestHarness.Runtime.Environment
                 {
                     // Only a current-epoch record may touch the current Game,
                     // and only through its full identity (epoch + mapId).
-                    Map map = Find.Maps.FirstOrDefault(
+                    Map map = Find.Maps?.FirstOrDefault(
                         m => m.uniqueID.ToString() == RecordMapIdSuffix(record.MapId));
                     if (map != null)
                     {
                         if (HarnessMapContextService.HasActiveLeaseForEnvironment(record.EnvironmentId))
                         {
-                            // The stale recovery authority must never bypass an
-                            // active Map Context lease: destroying the current
-                            // map would auto-select a replacement instead of the
-                            // recorded previous map. Report as remaining and let
-                            // the caller fail closed.
-                            verifiedAbsent = false;
+                            // 活跃地图上下文租约保护该袖珍地图：保留 Active 状态并仅记录一次，直接跳过过期标脏分支。
                             remainingRecords.Add(record);
                             Log.Error(
                                 "[RimWorldAutoTestHarness] PocketMap stale cleanup blocked by active Map Context lease: " +
                                 record.Describe());
+                            continue;
                         }
                         else if (injectCleanupFailure)
                         {
@@ -163,7 +159,7 @@ namespace RimWorldAutoTestHarness.Runtime.Environment
                         else
                         {
                             PocketMapUtility.DestroyPocketMap(map);
-                            Map leftover = Find.Maps.FirstOrDefault(
+                            Map leftover = Find.Maps?.FirstOrDefault(
                                 m => m.uniqueID.ToString() == RecordMapIdSuffix(record.MapId));
                             verifiedAbsent = leftover == null;
                         }
@@ -172,9 +168,7 @@ namespace RimWorldAutoTestHarness.Runtime.Environment
 
                 if (verifiedAbsent)
                 {
-                    record.State = record.State == HarnessPocketMapState.Active
-                        ? HarnessPocketMapState.Disposed
-                        : HarnessPocketMapState.Disposed;
+                    record.State = HarnessPocketMapState.Disposed;
                     record.CleanupAuthority = HarnessCleanupAuthority.StaleReconcile;
                     discardedRecords.Add(record);
                     discarded++;
@@ -202,7 +196,7 @@ namespace RimWorldAutoTestHarness.Runtime.Environment
             //    not backed by a current Active record (unregistered, or
             //    registered but not Active — a Stale record must never shield
             //    a live parent from cleanup).
-            List<PocketMapParent> parents = Find.World.pocketMaps;
+            List<PocketMapParent> parents = Find.World?.pocketMaps;
             if (parents != null)
             {
                 for (int i = parents.Count - 1; i >= 0; i--)
@@ -249,7 +243,7 @@ namespace RimWorldAutoTestHarness.Runtime.Environment
                         else
                         {
                             PocketMapUtility.DestroyPocketMap(map);
-                            Map leftover = Find.Maps.FirstOrDefault(m => m.Parent == parent);
+                            Map leftover = Find.Maps?.FirstOrDefault(m => m.Parent == parent);
                             if (leftover != null)
                             {
                                 remainingRecords.Add(null);

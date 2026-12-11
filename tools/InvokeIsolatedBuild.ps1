@@ -17,5 +17,10 @@ try {
 } finally {
     $env:TEMP = $previousTemp
     $env:TMP = $previousTmp
+    try {
+        if ([IO.Directory]::Exists($buildTemp)) {
+            [IO.Directory]::Delete($buildTemp, $true)
+        }
+    } catch { }
 }
 exit $buildExit

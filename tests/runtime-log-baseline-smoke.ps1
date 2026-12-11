@@ -1,4 +1,4 @@
-#requires -Version 7
+﻿#requires -Version 7
 [CmdletBinding()]
 param([string]$ControllerExe = (Join-Path $PSScriptRoot '../bin/controller/RimWorldAutoTestHarness.Controller.exe'))
 $ErrorActionPreference = 'Stop'
@@ -63,8 +63,8 @@ foreach ($mode in @('incremental','missing-latest','empty-initial','malformed-bo
         $wire=@(Get-Content ($prefix+'.wire') | ForEach-Object { $_ | ConvertFrom-Json })
         $full=@($wire | Where-Object { $_.limit -eq 500 -and $null -eq $_.afterSequence })
         if ($mode -eq 'incremental') {
-            if ($full.Count -ne 2 -or $result.cases[0].logBaselineSequence -ne 10 -or $result.cases[1].logBaselineSequence -ne 620) { throw '未复用增量日志边界或仍重复读取500条基线' }
-            if ($result.runtimeHealth.newLogCount -lt 2 -or $result.runtimeHealth.lastLogSequence -ge 620) { throw '监控游标跳过尚未处理的积压日志' }
+            if ($full.Count -ne 1 -or $result.cases[0].logBaselineSequence -ne 10 -or $result.cases[1].logBaselineSequence -ne 620) { throw '未复用增量日志边界或仍重复读取500条基线' }
+            if ($result.runtimeHealth.newLogCount -lt 610 -or $result.runtimeHealth.lastLogSequence -ne 620 -or $result.runtimeHealth.newErrorLogCount -lt 1) { throw '监控收尾未追平全部积压日志或遗漏积压错误日志' }
         } elseif ($full.Count -lt 3) { throw "缺少安全回退：$mode" }
         if ($mode -eq 'malformed-boundary' -and $result.cases[0].logBaselineSequence -ne 10) { throw '接受了缺少日志数组的伪造边界' }
         Write-Host "[PASS] 日志游标复用、Case 边界与回退 ($mode)"

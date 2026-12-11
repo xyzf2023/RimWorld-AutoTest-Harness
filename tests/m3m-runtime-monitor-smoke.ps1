@@ -125,16 +125,18 @@ function Start-FakeAgentServer {
                     "harness/list_logs" {
                         $logCalls++
                         $logs = @()
-                        if ($Mode -eq "error-log" -and $logCalls -gt 1) {
-                            $logs = @([ordered]@{
-                                Sequence = 1
-                                EntryId = "log-1"
-                                Level = "Error"
-                                Message = "System.NullReferenceException: monitor smoke synthetic error"
-                                OperationId = ""
-                                Source = "Fake"
-                                TimestampUtc = [DateTime]::UtcNow.ToString("o")
+                        if ($Mode -eq "error-log") {
+                            $logs = @(@{ Sequence = 1; EntryId = 'log-1'; Level = 'Error'; Message = 'previous run error'; Source = 'Fake' })
+                            if ($logCalls -gt 1) {
+                                $logs += @{ Sequence = 2; EntryId = 'log-2'; Level = 'Warning'; Message = 'current run warning'; Source = 'Fake' }
+                                $logs += @{ Sequence = 3; EntryId = 'log-3'; Level = 'Error'; Message = 'System.NullReferenceException: monitor smoke synthetic error'; Source = 'Fake' }
+                            }
+                            $latest = $logs[-1].Sequence
+                            $after = [long]$request.call.arguments.afterSequence
+                            Send-AgentFixtureResult $stream $id ([ordered]@{
+                                success = $true; latestSequence = $latest; logs = @($logs | Where-Object Sequence -GT $after)
                             })
+                            continue
                         }
                         Send-AgentFixtureResult $stream $id ([ordered]@{ success = $true; logs = $logs })
                     }
@@ -357,6 +359,13 @@ catch { Fail "tainted heartbeat" $_.Exception.ToString() }
 try {
     $r = Invoke-MonitorPlan "error-log"
     $finding = @($r.Result.runtimeHealth.findings | Where-Object { $_.code -eq "RuntimeErrorLog" })[0]
+    $logSummary = $r.Result.runtimeHealth.logSummary
+    if ($logSummary.available -and $logSummary.afterSequence -eq 1 -and $logSummary.throughSequence -eq 3 -and
+        $logSummary.scannedEntries -eq 2 -and $logSummary.warningCount -eq 1 -and $logSummary.errorCount -eq 1 -and
+        $logSummary.exceptionCount -eq 1 -and -not $logSummary.truncated -and $logSummary.samples.Count -eq 1 -and
+        $logSummary.samples[0] -match 'synthetic error') {
+        Pass "Runtime log summary starts after the previous run cursor"
+    } else { Fail "Runtime log summary starts after the previous run cursor" ($logSummary | ConvertTo-Json -Compress) }
     if ($r.ExitCode -eq 2 -and
         $r.Result.summary.pass -eq 1 -and $r.Result.summary.error -eq 0 -and
         $r.Result.runtimeHealth.status -eq "ERROR" -and

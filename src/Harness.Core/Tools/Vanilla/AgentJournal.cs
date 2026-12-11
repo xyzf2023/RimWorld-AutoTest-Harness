@@ -19,6 +19,8 @@ internal static class AgentJournal
     private static readonly Queue<Entry> LogEntries = new();
     private static readonly Queue<Operation> Completed = new();
     private static long sequence;
+    private static long errorCount;
+    private static long warningCount;
     private static string activeId;
     private static string activeName;
     private static DateTime startedAt;
@@ -26,10 +28,22 @@ internal static class AgentJournal
     private const int LogCapacity = 4096;
     private const int OperationCapacity = 1024;
     internal static long Cursor { get { lock (Gate) return sequence; } }
+    internal static (long Cursor, long Errors, long Warnings, string[] ErrorSamples) CaptureLogWindow(
+        long afterSequence = 0, int sampleLimit = 0)
+    {
+        lock (Gate)
+        {
+            // 队列淘汰只会减少可用样本，累计计数仍覆盖整个窗口。
+            string[] samples = sampleLimit == 0 ? Array.Empty<string>() : LogEntries
+                .Where(e => e.Sequence > afterSequence && e.Level == nameof(LogMessageType.Error))
+                .Take(sampleLimit).Select(e => e.Message).ToArray();
+            return (sequence, errorCount, warningCount, samples);
+        }
+    }
     internal static bool HadSaveError(long after)
     {
         lock (Gate) return LogEntries.Any(e => e.Sequence > after && e.Level == "Error" &&
-            e.Message.StartsWith("Exception while saving game", StringComparison.Ordinal));
+            e.Message != null && e.Message.StartsWith("Exception while saving game", StringComparison.Ordinal));
     }
 
     internal static void Begin(string id, string name)
@@ -62,10 +76,13 @@ internal static class AgentJournal
 
     internal static void Add(LogMessage message)
     {
+        if (message == null) return;
         lock (Gate)
         {
             if (LogEntries.Count == LogCapacity) LogEntries.Dequeue();
             long id = ++sequence;
+            if (message.type == LogMessageType.Error) errorCount++;
+            else if (message.type == LogMessageType.Warning) warningCount++;
             LogEntries.Enqueue(new Entry(id, id.ToString(CultureInfo.InvariantCulture), message.type.ToString(), message.text,
                 "Verse.Log", DateTime.UtcNow, dispatchThreadId == Environment.CurrentManagedThreadId ? activeId : null));
         }

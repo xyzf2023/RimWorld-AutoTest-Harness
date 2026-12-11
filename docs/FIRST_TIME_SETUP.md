@@ -13,7 +13,7 @@
 | --- | --- | --- |
 | **游戏本体与磁盘占用** | 复制独立游戏本体到专用槽位（需数 GB 空间） | 直接运行主盘 Steam 里的 RimWorld，**零游戏拷贝**（单轮仅占数百 KB） |
 | **MOD 加载方式** | 整份复制到本轮快照并校验 SHA-256 | **所有 MOD 全部走目录联接（Junction）**，秒启省盘 |
-| **数据目录与部署步骤** | 需绑定独立空数据目录 + 同步 1 号槽位 | 默认使用仓库内忽略目录 `runs/lightweight/`（也支持自定义），**免绑盘、免同步槽位**，默认滚动保留最近 10 轮 |
+| **数据目录与部署步骤** | 需绑定独立空数据目录 + 同步 1 号槽位 | 需先绑定专用测试数据目录（默认保存在 `<DataRoot>/lightweight/`，支持目录内自定义），**免同步槽位**，默认滚动保留最近 10 轮 |
 | **抗干扰与复跑隔离** | 高隔离：防 Steam 后台更新撞车、支持脏写复位、支持多槽与严格精确复跑 | 仅限单进程互斥；**测试期间请勿让 Steam 更新或校验游戏**；不对 Steam 主目录做自动复位 |
 | **开发迭代注意事项** | 常驻会话开着也可直接重新编译待测 MOD | **Windows 下常驻会话运行中会锁住联接的待测 MOD DLL，重编译前需先停掉常驻会话** |
 | **适用场景** | 长时间常驻、过夜回归、多并发、严格隔离复跑 | 个人日常快速测 MOD、磁盘空间紧张、追求 1 分钟开箱上手 |
@@ -22,14 +22,17 @@
 
 1. **运行模式**：`Standard`（标准槽位池，默认）或 `Lightweight`（轻量直连）。
 2. **RimWorld 1.7 Steam 安装目录**（可先只读检查常见路径如 `C:\Program Files (x86)\Steam\steamapps\common\RimWorld`、`D:\steam\steamapps\common\RimWorld`、`D:\SteamLibrary\steamapps\common\RimWorld`，把找到的路径报给用户确认）。
-3. **仅当选择 `Standard` 模式时继续确认**：
-   - **专用测试数据根目录（`DataRoot`）**：希望把游戏池、临时文件和运行证据放在哪个**空目录**（例如 `C:\RimWorld-AutoTest-Data`；不能与源码仓库或 Steam 游戏目录重叠）。
+3. **专用测试数据根目录（`DataRoot`，两种模式均必填）**：希望把游戏池、轻量运行目录、临时文件和运行证据放在哪个**空目录**（例如 `C:\RimWorld-AutoTest-Data`；不能与源码仓库或 Steam 游戏目录重叠；测试盘离线或卷身份不符时会暂停任务）。
+4. **仅当选择 `Standard` 模式时继续确认**：
    - **游戏池槽位数量上限（`SlotCount`）**：范围 `1–16`，**默认 `1`**（每个槽位会复制一份独立游戏本体，需预留对应磁盘空间）。
    - **最大并发任务数（`MaxConcurrency`）**：范围 `1–槽位上限`，**默认 `1`**（并发大于 1 会同时运行多个 RimWorld 进程，请提醒用户确认内存与磁盘空间充足）。
-4. **仅当选择 `Lightweight` 模式时（可选）**：
-   - 是否需要自定义轻量数据目录（留空则默认使用仓库内 `runs/lightweight/`，不占用额外独立分区，默认滚动保留最近 10 轮）。
+   - **异常中断槽位恢复策略（`StaleSlotRecovery`）**：当上一轮测试异常中断、且核实旧游戏进程已彻底退出时，提供两种处理方式（不做默认推荐，请客观说明优劣由用户选择；若未配置，底层默认按 `Manual` 生效）：
+     - `Manual`（手动复位）：保留中断后的槽位现场与租约记录，阻止后续自动领槽，需由用户手动（或明确授权代理）执行 `Reset` 后再继续。**优点**：便于第一时间排查异常现场、绝不静默清理；**缺点**：每次宿主异常中断后需人工介入一次。
+     - `AutoRecover`（自动自愈）：在严格核实旧游戏进程与 Windows Job 均已彻底退出后，自动保留中断提示、将槽位洗回干净基线并直接继续新任务（若旧进程仍存活，依然会严格拦阻，绝不擅自强杀）。**优点**：日常连跑丝滑不打断；**缺点**：异常中断后的脏槽位文件会被自动复位覆盖。
+5. **仅当选择 `Lightweight` 模式时（可选）**：
+   - 是否需要在已绑定测试目录内指定自定义轻量数据子目录（留空则默认使用 `<DataRoot>/lightweight/`，须与 `runs/game-pool` 隔离，默认滚动保留最近 10 轮）。
 
-*(提示：如果用户只说“按默认来”，运行模式取 `Standard`、槽位上限取 `1`、并发上限取 `1`，但游戏路径与标准模式的 `DataRoot` 仍须得到用户确认。事后可随时通过 `.\launcher\configure-mode.ps1` 或控制面板在两种模式之间切换。)*
+*(提示：如果用户只说“按默认来”，运行模式取 `Standard`、槽位上限取 `1`、并发上限取 `1`、未配置恢复策略时底层默认 `Manual`，但游戏路径与 `DataRoot` 仍须得到用户确认。事后可随时通过 `.\launcher\configure-mode.ps1`、`.\launcher\game-pool.ps1 -Action Configure` 或控制面板调整。)*
 
 ---
 
@@ -76,21 +79,22 @@ $ErrorActionPreference = 'Stop'
 
 ```powershell
 $ErrorActionPreference = 'Stop'
+.\launcher\configure-storage.ps1 -DataRoot '<用户确认的空数据目录>'
 .\launcher\configure-mode.ps1 -Mode Lightweight -RimWorldPath '<用户确认的 RimWorld 目录>'
-# 如用户指定了自定义轻量目录，可追加：-DataRoot '<自定义本地空目录>'
+# 如需在已绑定数据目录内自定义轻量目录，可追加：-DataRoot '<绑定目录内的子目录>'
 ```
 
 - **通过标准**：返回 JSON 中 `ExecutionMode` 为 `Lightweight`。
 - **选轻量模式时直接跳过第 3、4 步（无需配置与同步槽位），直接进入第 5 步运行首次自测！**
 
-### 3. 设置槽位上限与并发上限（仅 Standard 模式）
+### 3. 设置槽位上限、并发上限与恢复策略（仅 Standard 模式）
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-.\launcher\game-pool.ps1 -Action Configure -SlotCount <用户确认的槽位数> -MaxConcurrency <用户确认的并发数>
+.\launcher\game-pool.ps1 -Action Configure -SlotCount <用户确认的槽位数> -MaxConcurrency <用户确认的并发数> -StaleSlotRecovery <Manual 或 AutoRecover>
 ```
 
-- **通过标准**：返回 JSON 中 `Capacity` 与 `TrialConcurrencyLimit` 与用户配置一致。
+- **通过标准**：返回 JSON 中 `Capacity`、`TrialConcurrencyLimit` 与 `StaleSlotRecovery` 与用户配置一致（若省略 `-StaleSlotRecovery`，未配置时底层默认为 `Manual`）。
 
 ### 4. 同步 1 号测试槽位（仅 Standard 模式）
 

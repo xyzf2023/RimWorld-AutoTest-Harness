@@ -3,7 +3,8 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
 
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$tempRoot = Join-Path $repoRoot ('TestResults\rath-lw-smoke-' + [guid]::NewGuid().ToString('N'))
+. (Join-Path $repoRoot 'launcher\lib\HarnessStorage.ps1')
+$tempRoot = Join-Path (Get-HarnessTaskRoot 'lightweight-mode-smoke' -ExecutionMode Standard) ([guid]::NewGuid().ToString('N'))
 $dataRoot = Join-Path $tempRoot 'data'
 $recordsRoot = Join-Path $tempRoot 'records'
 $fakeSteam = Join-Path $tempRoot 'FakeRimWorld'
@@ -62,15 +63,31 @@ try {
     # 1. 未配置时默认必须为 Standard（向后兼容）
     Assert-True ((Resolve-HarnessExecutionMode) -eq 'Standard') '未配置时应默认返回 Standard'
     Assert-True ((Resolve-HarnessExecutionMode -RequestedMode 'Lightweight') -eq 'Lightweight') '显式参数应能临时覆盖为 Lightweight'
+    $stageId = '0123456789abcdef0123456789abcdef'
+    $lightweightStage = Join-Path $dataRoot "lightweight\tasks\build-staging\$stageId"
+    Assert-True ((Get-HarnessBuildStagePath $stageId -ExecutionMode Lightweight) -eq $lightweightStage) '显式 Lightweight 应在默认 Standard 时使用轻量构建目录'
 
     # 2. 通过 configure-mode.ps1 切换到 Lightweight 并记住路径
     $cfgScript = Join-Path $repoRoot 'launcher\configure-mode.ps1'
+    $standardLease = Join-Path (Get-HarnessRunsRoot) 'game-pool\slot-1\lease.json'
+    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($standardLease))
+    [IO.File]::WriteAllText($standardLease, '{"Status":"Active","RunId":"20261210-010000-aaaaaa"}')
+    $standardSwitchBlocked = $false
+    try {
+        $null = & $cfgScript -Mode Lightweight
+    } catch {
+        $standardSwitchBlocked = ($_.Exception.Message -like '*标准模式槽位 slot-1*Active*')
+    } finally {
+        [IO.File]::Delete($standardLease)
+    }
+    Assert-True $standardSwitchBlocked '没有常驻清单时，标准单轮持有的槽位也应阻止切换模式'
     $setOut = (& $cfgScript -Mode Lightweight -RimWorldPath $fakeSteam -MaxRetainedRuns 2 | ConvertFrom-Json)
     Assert-True ($setOut.ExecutionMode -eq 'Lightweight') '配置脚本应切换为 Lightweight'
     Assert-True ($setOut.RimWorldPath -eq $fakeSteam) '配置脚本应记住 RimWorldPath'
     Assert-True ($setOut.MaxRetainedRuns -eq 2) '配置脚本应保存 MaxRetainedRuns'
     Assert-True ((Resolve-HarnessExecutionMode) -eq 'Lightweight') '读取本机配置应返回 Lightweight'
     Assert-True ((Resolve-HarnessRimWorldPath) -eq $fakeSteam) '未传路径时应自动回填已记住的 RimWorldPath'
+    Assert-True ((Get-HarnessBuildStagePath $stageId -ExecutionMode Standard) -eq (Join-Path $dataRoot "tasks\build-staging\$stageId")) '显式 Standard 应在默认 Lightweight 时使用标准构建目录'
 
     # 3. 轻量运行目录与 256 MiB 空间检查
     $lwRuns = Get-HarnessModeRunsRoot -ExecutionMode 'Lightweight'
@@ -121,6 +138,7 @@ try {
 
     # 6. 滚动清理 + 联接目标文件防误删保护
     foreach ($oldId in @('20261210-000001-111111', '20261210-000002-222222', '20261210-000003-333333')) {
+        Set-HarnessRunSummary $oldId @{status='Completed'; evidence="lightweight/runs/$oldId"} -New
         $oldDir = Join-Path $lwRuns $oldId
         $oldMods = Join-Path $oldDir 'OfflineMods'
         [void][IO.Directory]::CreateDirectory($oldMods)
@@ -132,6 +150,23 @@ try {
     Assert-True ([IO.Directory]::Exists((Join-Path $lwRuns '20261210-000001-111111'))) '受保护的运行目录不应被清理'
     Assert-True ([IO.Directory]::Exists($runDir)) '最新的运行目录不应被清理'
     Assert-True ([IO.File]::Exists($preciousFile)) '清理包含目录联接的旧运行目录时，绝对不能删除联接目标里的真实 MOD 文件！'
+
+    $queuedId = '20261210-010003-dddddd'
+    $finishingId = '20261210-010004-eeeeee'
+    $queued = Join-Path $lwRuns $queuedId
+    $finishing = Join-Path $lwRuns $finishingId
+    [void][IO.Directory]::CreateDirectory($queued)
+    [void][IO.Directory]::CreateDirectory($finishing)
+    Set-HarnessRunSummary $queuedId @{status='Preparing'; evidence="lightweight/runs/$queuedId"} -New
+    Set-HarnessRunSummary $finishingId @{status='Completed'; evidence="lightweight/runs/$finishingId"} -New
+    $pin = Open-LightweightRunPin $finishing
+    try {
+        $null = Invoke-LightweightRunCleanup -RunsRoot $lwRuns -MaxRetainedRuns 1 -ActivePath $lwStorage.ActivePath
+        Assert-True ([IO.Directory]::Exists($queued)) '清理应保留等待租约的运行目录'
+        Assert-True ([IO.Directory]::Exists($finishing)) '清理应等待已结束轮次的请求进程和工作进程释放目录'
+    } finally { $pin.Dispose() }
+    $null = Invoke-LightweightRunCleanup -RunsRoot $lwRuns -MaxRetainedRuns 1 -ActivePath $lwStorage.ActivePath
+    Assert-True (-not [IO.Directory]::Exists($finishing)) '释放目录后，应按保留配额回收已结束轮次'
 
     # 7. 释放后可顺利切回 Standard
     $back = (& $cfgScript -Mode Standard | ConvertFrom-Json)

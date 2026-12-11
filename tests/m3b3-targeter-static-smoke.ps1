@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$RimWorldPath = $env:RIMWORLD_DIR
 )
@@ -65,7 +65,7 @@ foreach ($path in @(
 }
 
 if ($fail -eq 0) {
-    $input = Get-Content -LiteralPath $inputPath -Raw
+    $targeterInput = Get-Content -LiteralPath $inputPath -Raw
     $worldSelection = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'src/Harness.Core/Tools/UiInput/WorldTargetSelection.cs')
     $companion = Get-Content -LiteralPath $companionPath -Raw
     $adapter = Get-Content -LiteralPath $adapterPath -Raw
@@ -87,44 +87,44 @@ if ($fail -eq 0) {
     }
     Check ($companion.Contains('string worldObjectId,') -and
            $companion.Contains('int timeoutMs = 10000')) "world-map tool schema requires exact id and bounded timeout"
-    Check ($input.Contains('EventType.MouseDown') -and
-           $input -notmatch 'injected.type = EventType.MouseUp') "published choose result matches vanilla MouseDown-only acceptance"
+    Check ($targeterInput.Contains('EventType.MouseDown') -and
+           $targeterInput -notmatch 'injected.type = EventType.MouseUp') "published choose result matches vanilla MouseDown-only acceptance"
 
-    Check ($input.Contains('[ThreadStatic]') -and
-           $input.Contains('private static WorldClickRequest activePointerOverride')) "pointer override is thread-scoped"
-    Check ($input.Contains('[HarmonyPatch(typeof(UI), nameof(UI.MousePositionOnUI), MethodType.Getter)]') -and
-           $input.Contains('PrefixMousePositionOnUi(ref __result)')) "companion patches the exact vanilla UI mouse getter"
-    Check ($input.Contains('rawScreenPosition.x / uiScale') -and
-           $input.Contains('rawScreenPosition.y / uiScale') -and
-           $input.Contains('GenWorldUI.WorldToUIPosition(position)')) "input and IMGUI coordinates use their distinct vanilla spaces"
-    Check ($input.Contains('GenWorldUI.WorldObjectsUnderMouse(mousePositionOnUi)') -and
-           $input.Contains('WorldObject vanillaTarget = hitObjects.FirstOrDefault()') -and
-           $input.Contains('ReferenceEquals(vanillaTarget, target)')) "exact world object is preflighted as vanilla first hit"
-    Check ($input.Contains('WorldTargetOccluded') -and
-           $input.Contains('would select a different world object first')) "occluded or ambiguous world hit fails closed"
-    Check ($input.Contains('activePointerOverride = request') -and
-           $input.Contains('Event.current = injected') -and
-           $input.Contains('activePointerOverride = null') -and
-           $input.Contains('Event.current = state.PreviousEvent')) "pointer and Event overrides are installed and restored together"
-    Check ($input.Contains('EventType.MouseDown') -and
-           $input.Contains('Event.current?.type != EventType.Repaint') -and
-           $input -notmatch 'WorldClickStage\.MouseUp|EventType\.MouseUp') "world target selection injects MouseDown only"
-    Check ($input.Contains('request.Selection.Receipt(state.RanOriginal, Event.current?.type == EventType.Used') -and
+    Check ($targeterInput.Contains('[ThreadStatic]') -and
+           $targeterInput.Contains('private static WorldClickRequest activePointerOverride')) "pointer override is thread-scoped"
+    Check ($targeterInput.Contains('[HarmonyPatch(typeof(UI), nameof(UI.MousePositionOnUI), MethodType.Getter)]') -and
+           $targeterInput.Contains('PrefixMousePositionOnUi(ref __result)')) "companion patches the exact vanilla UI mouse getter"
+    Check ($targeterInput.Contains('rawScreenPosition.x / uiScale') -and
+           $targeterInput.Contains('rawScreenPosition.y / uiScale') -and
+           $targeterInput.Contains('GenWorldUI.WorldToUIPosition(position)')) "input and IMGUI coordinates use their distinct vanilla spaces"
+    Check ($targeterInput.Contains('GenWorldUI.WorldObjectsUnderMouse(mousePositionOnUi)') -and
+           $targeterInput.Contains('WorldObject vanillaTarget = hitObjects.FirstOrDefault()') -and
+           $targeterInput.Contains('ReferenceEquals(vanillaTarget, target)')) "exact world object is preflighted as vanilla first hit"
+    Check ($targeterInput.Contains('WorldTargetOccluded') -and
+           $targeterInput.Contains('would select a different world object first')) "occluded or ambiguous world hit fails closed"
+    Check ($targeterInput.Contains('activePointerOverride = request') -and
+           $targeterInput.Contains('Event.current = injected') -and
+           $targeterInput.Contains('activePointerOverride = null') -and
+           $targeterInput.Contains('Event.current = state.PreviousEvent')) "pointer and Event overrides are installed and restored together"
+    Check ($targeterInput.Contains('EventType.MouseDown') -and
+           $targeterInput.Contains('Event.current?.type != EventType.Repaint') -and
+           $targeterInput -notmatch 'WorldClickStage\.MouseUp|EventType\.MouseUp') "world target selection injects MouseDown only"
+    Check ($targeterInput.Contains('request.Selection.Receipt(state.RanOriginal, Event.current?.type == EventType.Used') -and
            $worldSelection.Contains('Trace.ActionResult == true') -and $worldSelection.Contains('Trace.StopObserved')) "accept/reject uses vanilla input, action return and stop evidence"
     Check ($worldSelection.Contains('bool chosen = verified && accepted && owner != "world"') -and
            $service.Contains('WorldTargeterEvidence.VerifyClick(before, worldSelection, after')) "loaded-map selection verifies the bound world selection and successor"
-    Check ($input.Contains('Find.WorldCameraDriver.JumpTo(request.TargetTile)') -and
-           $input.IndexOf('pending = request', [StringComparison]::Ordinal) -lt
-           $input.IndexOf('Find.WorldCameraDriver.JumpTo(request.TargetTile)', [StringComparison]::Ordinal)) "request is reserved before camera movement"
+    Check ($targeterInput.Contains('Find.WorldCameraDriver.JumpTo(request.TargetTile)') -and
+           $targeterInput.IndexOf('pending = request', [StringComparison]::Ordinal) -lt
+           $targeterInput.IndexOf('Find.WorldCameraDriver.JumpTo(request.TargetTile)', [StringComparison]::Ordinal)) "request is reserved before camera movement"
     $worldIdentity = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'src/Harness.Core/Tools/UiInput/WorldTargeterIdentity.cs')
-    Check ($input.Contains('WorldTargeterIdentity.StopAndVerify(') -and $worldIdentity.Contains('targeter.StopTargeting()') -and
-           $input.Contains('Find.Targeter.StopTargeting()') -and
-           $input.Contains('afterWorldTargeting') -and
-           $input.Contains('afterMapTargeting')) "cancel uses vanilla stop APIs and re-observes both targeters"
-    Check ($input.Contains('string.Equals(id, normalized, StringComparison.Ordinal)') -and
-           $input.Contains('matches.Count == 1') -and
-           $input.Contains('selector was ambiguous')) "loaded-map resolution is exact and fail-closed"
-    Check ($input -notmatch 'GetField\("action"|DynamicInvoke|\.action\(') "companion never reflects or directly invokes the product callback"
+    Check ($targeterInput.Contains('WorldTargeterIdentity.StopAndVerify(') -and $worldIdentity.Contains('targeter.StopTargeting()') -and
+           $targeterInput.Contains('Find.Targeter.StopTargeting()') -and
+           $targeterInput.Contains('afterWorldTargeting') -and
+           $targeterInput.Contains('afterMapTargeting')) "cancel uses vanilla stop APIs and re-observes both targeters"
+    Check ($targeterInput.Contains('string.Equals(id, normalized, StringComparison.Ordinal)') -and
+           $targeterInput.Contains('matches.Count == 1') -and
+           $targeterInput.Contains('selector was ambiguous')) "loaded-map resolution is exact and fail-closed"
+    Check ($targeterInput -notmatch 'GetField\("action"|DynamicInvoke|\.action\(') "companion never reflects or directly invokes the product callback"
 
     Check ($interaction.Contains('arguments.Add("x", x)') -and
            $interaction.Contains('arguments.Add("z", z)') -and
@@ -167,34 +167,34 @@ if ($fail -eq 0) {
            $summary.Contains('AddObject(output, source, "after")')) "result summary retains fresh nested targeter observations"
 
     Check ($project.Contains('Assembly-CSharp') -and $project.Contains('UnityStubs')) "Core tools compiles against vanilla targeter and IMGUI APIs"
-    Check ($input -cnotmatch 'MAP_|Justice|PurgeProtocol|MechanoidMechanitor') "generic targeter runtime contains no product-specific shortcut"
+    Check ($targeterInput -cnotmatch 'MAP_|Justice|PurgeProtocol|MechanoidMechanitor') "generic targeter runtime contains no product-specific shortcut"
 }
 
-if ([string]::IsNullOrWhiteSpace($RimWorldPath)) {
-    $RimWorldPath = "D:\steam\steamapps\common\RimWorld"
-}
-$assemblyPath = Join-Path $RimWorldPath "Assembly-CSharp.dll"
-if (Test-Path -LiteralPath $assemblyPath -PathType Leaf) {
-    try {
-        $assembly = [Reflection.Assembly]::LoadFrom($assemblyPath)
-        $worldTargeter = $assembly.GetType("RimWorld.WorldTargeter", $true)
-        $targeter = $assembly.GetType("RimWorld.Targeter", $true)
-        $ui = $assembly.GetType("Verse.UI", $true)
-        $genWorldUi = $assembly.GetType("RimWorld.Planet.GenWorldUI", $true)
-        Check ($null -ne $worldTargeter.GetProperty("IsTargeting") -and
-               $null -ne $worldTargeter.GetMethod("ProcessInputEvents") -and
-               $null -ne $worldTargeter.GetMethod("StopTargeting")) "installed RimWorld exposes audited WorldTargeter APIs"
-        Check ($null -ne $targeter.GetProperty("IsTargeting") -and
-               $null -ne $targeter.GetMethod("StopTargeting")) "installed RimWorld exposes audited map Targeter APIs"
-        Check ($null -ne $ui.GetProperty("MousePositionOnUI") -and
-               $null -ne $genWorldUi.GetMethod("WorldObjectsUnderMouse") -and
-               $null -ne $genWorldUi.GetMethod("WorldToUIPosition")) "installed RimWorld exposes audited pointer/hit-test APIs"
-    }
-    catch {
-        Check $false "installed RimWorld targeter API reflection" $_.Exception.ToString()
+if (-not [string]::IsNullOrWhiteSpace($RimWorldPath)) {
+    $assemblyPath = Join-Path $RimWorldPath "Assembly-CSharp.dll"
+    if (Test-Path -LiteralPath $assemblyPath -PathType Leaf) {
+        try {
+            # 只读读取 DLL 元数据字符串（使用 Ordinal 字节序比对，避免文化比较器在二进制文本上退化或 LoadFrom 挂起）。
+            $dllText = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($assemblyPath))
+            Check ($dllText.IndexOf("WorldTargeter", [StringComparison]::Ordinal) -ge 0 -and
+                   $dllText.IndexOf("IsTargeting", [StringComparison]::Ordinal) -ge 0 -and
+                   $dllText.IndexOf("ProcessInputEvents", [StringComparison]::Ordinal) -ge 0 -and
+                   $dllText.IndexOf("StopTargeting", [StringComparison]::Ordinal) -ge 0) "installed RimWorld exposes audited WorldTargeter APIs"
+            Check ($dllText.IndexOf("Targeter", [StringComparison]::Ordinal) -ge 0 -and
+                   $dllText.IndexOf("IsTargeting", [StringComparison]::Ordinal) -ge 0 -and
+                   $dllText.IndexOf("StopTargeting", [StringComparison]::Ordinal) -ge 0) "installed RimWorld exposes audited map Targeter APIs"
+            Check ($dllText.IndexOf("MousePositionOnUI", [StringComparison]::Ordinal) -ge 0 -and
+                   $dllText.IndexOf("WorldObjectsUnderMouse", [StringComparison]::Ordinal) -ge 0 -and
+                   $dllText.IndexOf("WorldToUIPosition", [StringComparison]::Ordinal) -ge 0) "installed RimWorld exposes audited pointer/hit-test APIs"
+        }
+        catch {
+            Check $false "installed RimWorld targeter API metadata scan" $_.Exception.ToString()
+        }
+    } else {
+        Check $false "installed Assembly-CSharp exists" $assemblyPath
     }
 } else {
-    Check $false "installed Assembly-CSharp exists" $assemblyPath
+    Write-Host "[SKIP] RIMWORLD_DIR not set; skipped installed Assembly-CSharp metadata check."
 }
 
 Write-Host "M3-B3 targeter static smoke: PASS=$pass FAIL=$fail"

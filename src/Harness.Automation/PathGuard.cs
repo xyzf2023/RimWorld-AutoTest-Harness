@@ -61,9 +61,13 @@ public sealed class PathGuard
         return path;
     }
 
-    public static bool IsWithin(string root, string path) =>
-        path.Equals(root, StringComparison.OrdinalIgnoreCase) ||
-        path.StartsWith(root.TrimEnd('\\', '/') + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+    public static bool IsWithin(string root, string path)
+    {
+        string normalizedRoot = root.TrimEnd('\\', '/');
+        string normalizedPath = path.TrimEnd('\\', '/');
+        return normalizedPath.Equals(normalizedRoot, StringComparison.OrdinalIgnoreCase) ||
+            normalizedPath.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+    }
 
     public void AtomicWrite(string path, string text)
     {

@@ -137,6 +137,8 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans.Steps
                                 TestPlanErrorKind.WatchdogInvalidState,
                                 "tickWatchdogSeconds requires the game to be unpaused; WaitUntil never changes pause state implicitly.");
                         lastTicks = await ReadTicksResponsiveAsync(runtime, waitToken);
+                        // 初始基线读取完成后再重置卡死计时器，避免高延迟下首次检查即误报 GameTickStalled。
+                        stall.Restart();
                     }
 
                     while (true)

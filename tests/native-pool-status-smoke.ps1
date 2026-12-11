@@ -121,9 +121,6 @@ try {
     Fixture (Join-Path $slot 'slot.lock') ''
     Fixture (Join-Path $slot 'baseline.json') '{"BuildId":"","Version":"fixture","Fingerprint":"fixture"}'
     Compare-Scenario 'incomplete-baseline'
-    $missing = Join-Path $pool 'slot-2'
-    Fixture (Join-Path $pool 'issued/missing-fixture.json') (@{Owner='RathGamePool/v1';SlotRoot=$missing;RunId='missing-fixture'} | ConvertTo-Json)
-    Compare-Scenario 'missing-issued-slot'
     $local = Join-Path $records 'pool-leases/current.json'
     Fixture $local (@{Owner='RathLocalLease/v1';State='Active';RunId='fixture';SlotNumber=1;GamePid=$PID} | ConvertTo-Json)
     Compare-Scenario 'local-recovery'

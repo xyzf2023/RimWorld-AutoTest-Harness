@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -20,7 +21,9 @@ internal sealed class StorageStatus(string repoRoot)
         string ConfigPath,
         string UpdatedAtUtc);
 
-    internal RuntimeModeInfo GetRuntimeMode()
+    internal RuntimeModeInfo GetRuntimeMode() => GetRuntimeMode(true, out _, out _);
+
+    private RuntimeModeInfo GetRuntimeMode(bool inspectActive, out Configuration? binding, out string? storageError)
     {
         string recordsRoot = RecordsRoot();
         string configPath = Path.Combine(recordsRoot, "runtime-mode.json");
@@ -33,7 +36,7 @@ internal sealed class StorageStatus(string repoRoot)
         string updatedAt = "";
         if (File.Exists(configPath))
         {
-            using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(configPath));
+            using JsonDocument doc = JsonDocument.Parse(ReadTextShared(configPath));
             JsonElement root = doc.RootElement;
             string mode = PropertyText(root, "executionMode");
             if (mode is "Standard" or "Lightweight") executionMode = mode;
@@ -44,19 +47,50 @@ internal sealed class StorageStatus(string repoRoot)
                 maxRetained = retained;
             updatedAt = PropertyText(root, "updatedAtUtc");
         }
-        string lwRoot = !string.IsNullOrWhiteSpace(configuredLwRoot)
-            ? LocalPath(configuredLwRoot)
-            : DefaultLightweightDataRoot();
-        string lwRunsRoot = Path.Combine(lwRoot, "runs");
-        (bool lwActive, string lwRunId) = InspectLightweightActive(Path.Combine(lwRoot, "lightweight-active.json"));
+        string lwRoot = "", lwRunsRoot = "", lwRunId = "";
+        bool lwActive = false;
+        binding = null;
+        storageError = null;
+        try
+        {
+            binding = GetConfiguration(requireBinding: true);
+            lwRoot = LightweightDataRoot(binding, configuredLwRoot);
+            lwRunsRoot = Path.Combine(lwRoot, "runs");
+            if (inspectActive)
+            {
+                AssertLightweightOnline(binding, lwRunsRoot);
+                // 与启动器保持一致：轻量活跃租约固定存放在绑定根目录的 lightweight 目录。
+                string activePath = Path.Combine(binding.DataRoot, "lightweight", "lightweight-active.json");
+                AssertPath(activePath);
+                (lwActive, lwRunId) = InspectLightweightActive(activePath);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or JsonException)
+        {
+            storageError = ex.Message;
+        }
         return new(executionMode, isConfigured, savedRimWorld, lwRoot, lwRunsRoot, maxRetained, lwActive, lwRunId, configPath, updatedAt);
     }
 
-    private string DefaultLightweightDataRoot()
+    private string LightweightDataRoot(Configuration binding, string configuredRoot)
     {
-        string? envData = Environment.GetEnvironmentVariable("RATH_DATA_ROOT");
-        if (!string.IsNullOrEmpty(envData)) return Path.Combine(LocalPath(envData), "lightweight");
-        return Path.GetFullPath(Path.Combine(repoRoot, "runs", "lightweight"));
+        string baseRoot = binding.DataRoot;
+        string? overrideRoot = Environment.GetEnvironmentVariable("RATH_DATA_ROOT");
+        if (!string.IsNullOrEmpty(overrideRoot))
+        {
+            baseRoot = DataPath(overrideRoot.Replace('/', '\\'));
+            if (!(baseRoot + "\\").StartsWith(binding.DataRoot + "\\", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("[Storage] 测试已暂停，轻量模式的 RATH_DATA_ROOT 必须位于已绑定的测试目录内。");
+        }
+        string root = string.IsNullOrWhiteSpace(configuredRoot)
+            ? Path.Combine(baseRoot, "lightweight")
+            : DataPath(configuredRoot.Replace('/', '\\'));
+        string pool = Path.Combine(binding.RunsRoot, "game-pool") + "\\";
+        if (!root.StartsWith(baseRoot + "\\", StringComparison.OrdinalIgnoreCase) ||
+            (root + "\\").StartsWith(pool, StringComparison.OrdinalIgnoreCase) ||
+            pool.StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("[Storage] 测试已暂停，轻量数据目录必须位于已绑定的测试目录内且与标准游戏池隔离。可通过 configure-mode.ps1 -Mode Lightweight -ClearDataRoot 恢复默认路径。");
+        return root;
     }
 
     private static (bool Active, string RunId) InspectLightweightActive(string activePath)
@@ -64,7 +98,7 @@ internal sealed class StorageStatus(string repoRoot)
         if (!File.Exists(activePath)) return (false, "");
         try
         {
-            using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(activePath));
+            using JsonDocument doc = JsonDocument.Parse(ReadTextShared(activePath));
             JsonElement root = doc.RootElement;
             string runId = PropertyText(root, "runId");
             bool workerAlive = IsProcessAlive(PropertyText(root, "workerPid"), PropertyText(root, "workerStartTimeUtc"));
@@ -91,9 +125,41 @@ internal sealed class StorageStatus(string repoRoot)
         catch { return false; }
     }
 
+    internal string GetOnlineRunsRoot(string? executionModeOverride)
+    {
+        if (executionModeOverride != "Standard")
+        {
+            RuntimeModeInfo runtimeMode = GetRuntimeMode(false, out Configuration? binding, out string? storageError);
+            if (executionModeOverride == "Lightweight" || runtimeMode.ExecutionMode == "Lightweight")
+            {
+                if (storageError is not null) throw new InvalidOperationException(storageError);
+                AssertLightweightOnline(binding!, runtimeMode.LightweightRunsRoot);
+                return runtimeMode.LightweightRunsRoot;
+            }
+        }
+        Configuration config = GetConfiguration();
+        AssertStandardOnline(config);
+        return config.RunsRoot;
+    }
+
+    private static void AssertLightweightOnline(Configuration binding, string runsRoot)
+    {
+        AssertOnline(binding);
+        AssertPath(runsRoot);
+        foreach (string directory in new[] { Path.GetDirectoryName(runsRoot)!, runsRoot })
+            if (File.Exists(directory))
+                throw new InvalidOperationException("[Storage] 测试已暂停，轻量数据路径已被文件占用：" + directory);
+    }
+
+    private static void AssertStandardOnline(Configuration config)
+    {
+        AssertOnline(config);
+        AssertPath(config.RunsRoot);
+    }
+
     public JsonElement Get(bool writable, string? rimWorldPath, string? executionModeOverride = null)
     {
-        string? dataRoot = null, runsRoot = null, recordsRoot = null;
+        string? dataRoot = null, runsRoot = null, recordsRoot = null, boundDataRoot = null;
         bool online = false;
         string reason = "", mode = "BoundVolume";
         RuntimeModeInfo runtimeMode = new("Standard", false, "", "", "", 10, false, "", "", "");
@@ -101,23 +167,23 @@ internal sealed class StorageStatus(string repoRoot)
         try
         {
             recordsRoot = RecordsRoot();
-            runtimeMode = GetRuntimeMode();
+            runtimeMode = GetRuntimeMode(true, out Configuration? binding, out string? lightweightStorageError);
+            boundDataRoot = binding?.DataRoot;
             effectiveMode = executionModeOverride is "Standard" or "Lightweight" ? executionModeOverride : runtimeMode.ExecutionMode;
             if (effectiveMode == "Lightweight")
             {
                 mode = "Lightweight";
                 dataRoot = runtimeMode.LightweightDataRoot;
                 runsRoot = runtimeMode.LightweightRunsRoot;
-                AssertPath(runsRoot);
-                var drive = new DriveInfo(Path.GetPathRoot(dataRoot)!);
-                if (!drive.IsReady) throw new InvalidOperationException("[Lightweight] 轻量数据目录所在磁盘不可用：" + dataRoot);
+                if (lightweightStorageError is not null) throw new InvalidOperationException(lightweightStorageError);
                 if (writable)
                 {
+                    var drive = new DriveInfo(Path.GetPathRoot(binding!.DataRoot)!);
                     if (drive.AvailableFreeSpace < 256L * 1024 * 1024)
-                        throw new InvalidOperationException("[Lightweight] 所在磁盘可用空间不足（至少需要 256 MiB）：" + drive.Name);
-                    Directory.CreateDirectory(runsRoot);
+                        throw new InvalidOperationException("[Storage] 测试已暂停，轻量模式至少需要 256 MiB 可用空间：" + drive.Name);
                     ProbeWritable(runsRoot);
                     ProbeWritable(recordsRoot);
+                    Directory.CreateDirectory(runsRoot);
                 }
                 online = true;
             }
@@ -125,14 +191,11 @@ internal sealed class StorageStatus(string repoRoot)
             {
                 Configuration config = GetConfiguration();
                 dataRoot = config.DataRoot;
+                boundDataRoot ??= config.DataRoot;
                 runsRoot = config.RunsRoot;
                 if (config.Local) mode = "LocalDirectory";
-                // 启动器在取运行目录时重新读取绑定，避免沿用刚才已变化的配置。
-                config = GetConfiguration();
-                AssertOnline(config);
-                AssertPath(config.RunsRoot);
+                AssertStandardOnline(config);
                 if (writable) AssertWritable(config);
-                runsRoot = config.RunsRoot;
                 online = true;
             }
         }
@@ -155,7 +218,7 @@ internal sealed class StorageStatus(string repoRoot)
             {
                 gamePath = ResolveFileSystemPath(game);
                 string versionPath = Path.Combine(gamePath, "Version.txt");
-                if (File.Exists(versionPath)) version = File.ReadAllText(versionPath).Trim();
+                if (File.Exists(versionPath)) version = ReadTextShared(versionPath, 64 * 1024).Trim();
                 else gameReason = "未找到 RimWorld Version.txt：" + versionPath;
                 if (string.IsNullOrEmpty(harmony))
                 {
@@ -175,6 +238,7 @@ internal sealed class StorageStatus(string repoRoot)
             ("core", @"mod\RimWorldAutoTestHarness\1.7\Assemblies\RimWorldAutoTestHarness.dll"),
             ("controller", @"bin\controller\RimWorldAutoTestHarness.Controller.exe"),
             ("panel", @"bin\panel\RimWorldAutoTestHarness.Panel.exe"),
+            ("mcp", @"bin\mcp\RimWorldAutoTestHarness.Mcp.exe"),
             ("hiddenHost", @"bin\hiddenhost\HiddenWindowHost.exe"),
             ("nonActivatingLauncher", @"bin\nonactivatinglauncher\NonActivatingProcessLauncher.exe"),
             ("offlineHook", @"bin\offlinehook\RimWorldAutoTestHarness.OfflineStartupHook.dll")
@@ -185,7 +249,7 @@ internal sealed class StorageStatus(string repoRoot)
         }
         return JsonSerializer.SerializeToElement(new
         {
-            dataRoot, runsRoot, recordsRoot, online, reason, mode,
+            dataRoot, runsRoot, recordsRoot, boundDataRoot, online, reason, mode,
             executionMode = runtimeMode.ExecutionMode,
             runtimeMode = new
             {
@@ -205,8 +269,9 @@ internal sealed class StorageStatus(string repoRoot)
         });
     }
 
-    internal string RecordsRoot()
+    internal string RecordsRoot(bool binding = false)
     {
+        if (binding) return Path.GetFullPath(Path.Combine(repoRoot, "runs", "records"));
         string? data = Environment.GetEnvironmentVariable("RATH_DATA_ROOT");
         string? records = Environment.GetEnvironmentVariable("RATH_RECORDS_ROOT");
         if (!string.IsNullOrEmpty(records))
@@ -219,10 +284,10 @@ internal sealed class StorageStatus(string repoRoot)
             : Path.GetFullPath(Path.Combine(repoRoot, "runs", "records"));
     }
 
-    internal Configuration GetConfiguration()
+    internal Configuration GetConfiguration(bool requireBinding = false)
     {
         string? data = Environment.GetEnvironmentVariable("RATH_DATA_ROOT");
-        if (!string.IsNullOrEmpty(data))
+        if (!requireBinding && !string.IsNullOrEmpty(data))
         {
             string root = LocalPath(data);
             if (root.Equals(Path.GetFullPath(repoRoot), StringComparison.OrdinalIgnoreCase))
@@ -230,10 +295,10 @@ internal sealed class StorageStatus(string repoRoot)
             _ = RecordsRoot();
             return new(root, Path.Combine(root, "runs"), "", "directory:" + root.ToLowerInvariant(), true);
         }
-        string file = Path.Combine(RecordsRoot(), "storage.json");
+        string file = Path.Combine(RecordsRoot(binding: requireBinding), "storage.json");
         AssertPath(file);
         if (!File.Exists(file)) throw new InvalidOperationException("[Storage] 本机尚未绑定测试盘，请先运行 launcher/configure-storage.ps1。");
-        using JsonDocument json = JsonDocument.Parse(File.ReadAllText(file));
+        using JsonDocument json = JsonDocument.Parse(ReadTextShared(file));
         JsonElement config = json.RootElement;
         string volume = PropertyText(config, "volumeId"), store = PropertyText(config, "storeId");
         if (PropertyText(config, "schema") != "1" || !Regex.IsMatch(volume, "^[0-9a-f-]{36}$", RegexOptions.IgnoreCase) ||
@@ -313,10 +378,10 @@ internal sealed class StorageStatus(string repoRoot)
         try { volume = RathPool.WindowsVolume.GetVolumeId(driveRoot); }
         catch (Exception ex) { throw new InvalidOperationException($"[Storage] 测试已暂停，无法核对 {letter} 盘的卷身份。", ex); }
         if (!volume.Equals(config.VolumeId, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException($"[Storage] 测试已暂停，{config.DataRoot} 所在卷与已绑定移动盘不符。");
+            throw new InvalidOperationException($"[Storage] 测试已暂停，{config.DataRoot} 所在卷与已绑定数据卷不符。");
         string marker = Path.Combine(config.DataRoot, ".harness-data-id");
         AssertPath(marker);
-        if (!File.Exists(marker) || File.ReadAllText(marker) != config.StoreId)
+        if (!File.Exists(marker) || ReadTextShared(marker, 64 * 1024) != config.StoreId)
             throw new InvalidOperationException($"[Storage] 测试已暂停，指定测试目录缺失或身份不符：{config.DataRoot}");
     }
 
@@ -328,7 +393,7 @@ internal sealed class StorageStatus(string repoRoot)
         long floor = 3L * 1024 * 1024 * 1024, reserve = 1024L * 1024 * 1024;
         if (File.Exists(policyPath))
         {
-            using JsonDocument json = JsonDocument.Parse(File.ReadAllText(policyPath));
+            using JsonDocument json = JsonDocument.Parse(ReadTextShared(policyPath));
             if (HasProperty(json.RootElement, "DiskFloor")) floor = Convert.ToInt64(PropertyText(json.RootElement, "DiskFloor"), CultureInfo.InvariantCulture);
             if (HasProperty(json.RootElement, "DiskReserve")) reserve = Convert.ToInt64(PropertyText(json.RootElement, "DiskReserve"), CultureInfo.InvariantCulture);
         }
@@ -340,6 +405,16 @@ internal sealed class StorageStatus(string repoRoot)
 
     private static bool HasProperty(JsonElement element, string name) => element.ValueKind == JsonValueKind.Object &&
         element.EnumerateObject().Any(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+    // 以允许并发写与删除的共享模式读取只读文本，并限制文件大小防止异常占用。
+    private static string ReadTextShared(string path, int maxBytes = 4 * 1024 * 1024)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        if (stream.Length > maxBytes)
+            throw new InvalidOperationException($"[Storage] 配置文件超出大小上限（{maxBytes} 字节）：{path}");
+        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        return reader.ReadToEnd();
+    }
 
     private static void ProbeWritable(string directory)
     {

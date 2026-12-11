@@ -121,7 +121,7 @@ description: >-
    - 调用 `harness_get_run_evidence(runId)` 读取结果与日志摘要；
    - **收尾必做**：无论成功或失败，用完务必调用 `harness_warm_session_control(command: "stop", sessionName: ...)` 归还并发名额。
 2. **命令行回退**：若未接入 MCP，严格按照 `docs/AGENT_GUIDE.md` 的 `try / finally` 模板调用 `launcher/warm-session.ps1`，确保 `finally` 中执行 `stop`，并遵守游戏池与存储盘约束。
-3. **禁止越权维护**：日常执行、等待超时或失败时，严禁擅自调用 `ForceRelease` 或手动写游戏池目录。
+3. **禁止越权维护**：日常执行、等待超时或失败时，严禁擅自调用 `Reset -Force` 强杀存活进程或手动写游戏池目录。
 
 ---
 

@@ -59,6 +59,9 @@ if ($Command -eq 'run') {
 }
 try {
 $runsRoot = Get-HarnessModeRunsRoot -ExecutionMode $effectiveExecutionMode -ReadOnly:($Command -in 'status','stop')
+if ($Command -eq 'run' -and $isLightweight -and $planEvidenceId) {
+    Set-HarnessRunSummary $planEvidenceId @{lightweightDataRoot=[IO.Path]::GetDirectoryName($runsRoot)}
+}
 $sessionRoot = $runsRoot
 if ($SessionName -ne 'default') {
     if ($SessionName -match '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$') { throw "Invalid session name: $SessionName" }
@@ -392,7 +395,7 @@ function Wait-WarmLightweightLeaseReleased([string]$ExpectedRunId, [int]$Timeout
     $lwStorage = Get-HarnessLightweightStorageConfiguration
     $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
     while ([DateTime]::UtcNow -lt $deadline) {
-        $active = Get-LightweightActiveRecord -ActivePath $lwStorage.ActivePath
+        $active = Get-LightweightActiveRecord -ActivePath $lwStorage.ActivePath -RequireReadable
         if ($null -eq $active -or -not $active.IsAlive) { return }
         if (-not [string]::IsNullOrWhiteSpace($ExpectedRunId) -and [string]$active.Record.runId -cne $ExpectedRunId) { return }
         Start-Sleep -Milliseconds 250
@@ -541,7 +544,7 @@ function Build-HarnessIfRequested([string]$RimWorldRoot) {
         # 原生输出只写宿主，避免 Windows PowerShell 5.1 将会话返回值变成对象数组。
         & $buildScript '--no-pause' 2>&1 | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "Harness build failed with exit code $LASTEXITCODE." }
-        $script:warmArtifactRoot = Get-HarnessBuildStagePath $script:warmStageId
+        $script:warmArtifactRoot = Get-HarnessBuildStagePath $script:warmStageId -ExecutionMode $effectiveExecutionMode
     }
     finally { $env:RIMWORLD_DIR = $previous; $env:RATH_BUILD_STAGE_ID = $previousStage; $env:RATH_BUILD_SCOPE = $previousScope; $env:RATH_EXECUTION_MODE = $previousExecMode }
     $script:controller = Join-Path $script:warmArtifactRoot 'controller\RimWorldAutoTestHarness.Controller.exe'
@@ -824,6 +827,12 @@ function Invoke-WarmLauncher([string]$RimWorldRoot, [string]$ProfileName, [strin
 }
 
 function Start-NewSession([string]$RimWorldRoot, [string]$ProfileName, [string]$EnvironmentName, [string[]]$Paths, [string]$LaunchModeName, $StartPreset = $null, $OfflinePlan = $null, $OfflineFingerprint = $null, [string]$ProfilePath = '', $Preflight = $null) {
+    # 重建新会话且未请求临时构建时，清空从旧清单继承的 buildStageId，避免误用已过期的临时构建目录。
+    if (-not $BuildHarness) {
+        $script:warmStageId = ''
+        $script:warmArtifactRoot = Join-Path $repoRoot 'bin'
+        $script:controller = Join-Path $script:warmArtifactRoot 'controller\RimWorldAutoTestHarness.Controller.exe'
+    }
     if ($null -eq $Preflight) { $Preflight = Invoke-ProfilePrerequisitePreflight $RimWorldRoot $ProfileName $OfflinePlan -ProfilePath $ProfilePath }
     if ($LaunchModeName -notin @('Headless', 'NoWindow')) {
         $existing = @(Get-Process RimWorld -ErrorAction SilentlyContinue)
@@ -1066,7 +1075,7 @@ function Save-RunEvidence($Session, [string]$PlanPath, [string]$ControllerOutput
         launchMode = [string]$Session.launchMode
         plan = [IO.Path]::GetFullPath($PlanPath)
         controllerExitCode = $ExitCode
-        harnessHead = (& git -C $repoRoot rev-parse HEAD | Out-String).Trim()
+        harnessHead = $(try { if (Get-Command git -ErrorAction SilentlyContinue) { (& git -C $repoRoot rev-parse HEAD 2>$null | Out-String).Trim() } else { '' } } catch { '' })
         controllerSha256 = Get-FileSha256 (Resolve-WarmRunController $runDirectory)
     }
     if ($Session.environmentProfile -eq 'Preset') {
@@ -1183,9 +1192,12 @@ if ($Command -in @('status','stop') -and -not [IO.Directory]::Exists($sessionRoo
     Write-Host '[WarmSession] Already stopped.'
     exit 0
 }
-[void][IO.Directory]::CreateDirectory($sessionRoot)
-$warmCommandLock = Open-PoolLeaseLock (Join-Path $sessionRoot 'warm-command.lock')
-if (!$warmCommandLock) { throw 'WarmSession is processing another command.' }
+$warmCommandLock = $null
+if ($Command -ne 'status') {
+    [void][IO.Directory]::CreateDirectory($sessionRoot)
+    $warmCommandLock = Open-PoolLeaseLock (Join-Path $sessionRoot 'warm-command.lock')
+    if (!$warmCommandLock) { throw 'WarmSession is processing another command.' }
+}
 try {
 Assert-PoolLeasePath $sessionPath
 $manifest = Read-Session
@@ -1198,7 +1210,7 @@ if ($manifest -and $Command -ne 'stop') {
     $recordedStage = [string](Get-OptionalPropertyValue $manifest 'buildStageId')
     if ($recordedStage -match '^[a-fA-F0-9]{32}$') {
         $script:warmStageId = $recordedStage
-        $script:warmArtifactRoot = Get-HarnessBuildStagePath $recordedStage
+        $script:warmArtifactRoot = Get-HarnessBuildStagePath $recordedStage -ExecutionMode $effectiveExecutionMode
         $script:controller = Join-Path $script:warmArtifactRoot 'controller\RimWorldAutoTestHarness.Controller.exe'
     }
 }
@@ -1388,7 +1400,7 @@ finally {
     if ($null -ne $planStream) { $planStream.Dispose() }
 }
 }
-finally { $warmCommandLock.Dispose() }
+finally { if ($null -ne $warmCommandLock) { $warmCommandLock.Dispose() } }
 } catch {
     if ($planEvidenceId) {
         $outcome = if ($_.Exception.Message.StartsWith('[Storage]')) { 'Blocked' } else { 'Failed' }

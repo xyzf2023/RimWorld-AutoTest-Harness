@@ -118,7 +118,10 @@ namespace RimWorldAutoTestHarness.Tools
             if (padding < 0 || padding > 4096) throw new ArgumentOutOfRangeException("clipPadding");
             var bounds = clip == null ? null : WindowUiLayout.Request("rimworld/take_screenshot", args, token);
             var completion = new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);
-            Current.Root.StartCoroutine(Capture(completion, token, file, clip, bounds, padding));
+            // 优先使用进程级 DontDestroyOnLoad 宿主启动协程，避免切场景销毁 Current.Root 导致任务永不完成。
+            MonoBehaviour host = RimWorldAutoTestHarness.Runtime.RuntimeAgent.RuntimeAgentProcessHost.EnsureProcessBehaviour() ?? (MonoBehaviour)Current.Root;
+            if (host == null) throw new InvalidOperationException("No active Unity MonoBehaviour host is available for screenshot capture.");
+            host.StartCoroutine(Capture(completion, token, file, clip, bounds, padding));
             return completion.Task;
         }
 
@@ -148,6 +151,10 @@ namespace RimWorldAutoTestHarness.Tools
                         backend.RequestCapture();
                         continue;
                     }
+                    if (UI.screenWidth <= 0 || UI.screenHeight <= 0 || width <= 0 || height <= 0)
+                        throw new InvalidOperationException("Screen dimensions are unavailable (window may be minimized).");
+                    if (pixels == null || pixels.Length < checked(width * height * 4))
+                        throw new InvalidOperationException("Rendered pixel buffer is smaller than expected screen dimensions.");
                     float sx = (float)width / UI.screenWidth;
                     float sy = (float)height / UI.screenHeight;
                     int left = Math.Clamp((int)Math.Floor(area.xMin * sx) - padding, 0, width);

@@ -43,6 +43,7 @@ namespace RimWorldAutoTestHarness.Controller.Monitoring
         private string phase;
         private string element;
         private long lastLogSequence;
+        private long latestLogSequence;
         private long? lastTicks;
         private DateTime lastTickProgressUtc;
         private int heartbeatFailures;
@@ -181,10 +182,21 @@ namespace RimWorldAutoTestHarness.Controller.Monitoring
 
         public void Dispose()
         {
-            lock (sync) disposed = true;
+            lock (sync)
+            {
+                if (disposed) return;
+                disposed = true;
+            }
+            if (loopCts != null)
+            {
+                try { loopCts.Cancel(); } catch (ObjectDisposedException) { }
+            }
+            // 等待后台监控循环在短超时内退出，避免并发访问 fatalCts 和 logReads。
+            try { loopTask?.Wait(TimeSpan.FromSeconds(2)); } catch { }
             CloseTelemetryWriter();
-            if (loopCts != null) { loopCts.Cancel(); loopCts.Dispose(); loopCts = null; }
-            fatalCts.Dispose();
+            if (loopCts != null) { loopCts.Dispose(); loopCts = null; }
+            try { fatalCts.Dispose(); } catch { }
+            try { logReads.Dispose(); } catch { }
         }
 
         private async Task LoopAsync(CancellationToken ct)
@@ -199,7 +211,9 @@ namespace RimWorldAutoTestHarness.Controller.Monitoring
 
                     await PollHeartbeatAsync(ct, true);
                     if (!ct.IsCancellationRequested) await PollLogsAsync(ct);
-                    if (!ct.IsCancellationRequested && Result.SampleCount % 2 == 0) await PollOperationsAsync(ct);
+                    int sampleCount;
+                    lock (sync) sampleCount = Result.SampleCount;
+                    if (!ct.IsCancellationRequested && sampleCount % 2 == 0) await PollOperationsAsync(ct);
                     WriteTelemetry("sample");
                     if (HasFatal) return;
 
@@ -325,8 +339,16 @@ namespace RimWorldAutoTestHarness.Controller.Monitoring
             try
             {
                 JsonObject o = await TimedObjectAsync(x => runtime.ListLogsAsync(options.LogLimit, null, x), "list_logs", ct);
-                lastLogSequence = MaxLogSequence(o);
-                lock (sync) { Result.LogBaselineSequence = lastLogSequence; Result.LastLogSequence = lastLogSequence; }
+                if (!o.TryGet("logs", out JsonValue logs) || !logs.IsArray)
+                    throw new InvalidDataException("list_logs did not return a log array.");
+                lastLogSequence = SemanticJson.GetLong(o, "latestSequence") ?? MaxLogSequence(o);
+                latestLogSequence = lastLogSequence;
+                lock (sync)
+                {
+                    Result.LogSummaryAvailable = true;
+                    Result.LogBaselineSequence = lastLogSequence;
+                    Result.LastLogSequence = lastLogSequence;
+                }
             }
             catch (CapabilityMissingException ex) { logsAvailable = false; CapabilityMissing("harness/list_logs", ex.Message); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -338,44 +360,68 @@ namespace RimWorldAutoTestHarness.Controller.Monitoring
             }
         }
 
-        private async Task PollLogsAsync(CancellationToken ct)
+        private async Task<bool> PollLogsAsync(CancellationToken ct)
         {
             await logReads.WaitAsync(ct).ConfigureAwait(false);
             try
             {
-                if (!logsAvailable) return;
-                string after = lastLogSequence > 0 ? lastLogSequence.ToString(CultureInfo.InvariantCulture) : null;
+                if (!logsAvailable) return false;
+                string after = lastLogSequence.ToString(CultureInfo.InvariantCulture);
                 ProcessLogs(await TimedObjectAsync(x => runtime.ListLogsAsync(options.LogLimit, after, x), "list_logs", ct));
+                return true;
             }
             catch (CapabilityMissingException ex) { logsAvailable = false; CapabilityMissing("harness/list_logs", ex.Message); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception ex) { AddFinding("MonitoringReadFailure", RuntimeMonitorSeverity.Anomaly, "logs-read", "Incremental log monitoring failed: " + ex.Message, null); }
             finally { logReads.Release(); }
+            return false;
         }
 
         private void ProcessLogs(JsonObject result)
         {
             JsonValue v;
-            if (result == null || !result.TryGet("logs", out v) || !v.IsArray) return;
+            if (result == null || !result.TryGet("logs", out v) || !v.IsArray)
+                throw new InvalidDataException("list_logs did not return a log array.");
+            latestLogSequence = Math.Max(latestLogSequence, SemanticJson.GetLong(result, "latestSequence") ?? 0);
             JsonArray entries = v.AsArray();
             for (int i = 0; i < entries.Count; i++)
             {
                 if (!entries[i].IsObject) continue;
                 EvidenceLogEntry e = EvidenceLogEntry.Parse(entries[i].AsObject());
                 if (e == null || e.Sequence <= lastLogSequence) continue;
+                bool gap = e.Sequence - lastLogSequence > 1;
                 lastLogSequence = e.Sequence;
-                lock (sync) { Result.LastLogSequence = e.Sequence; Result.NewLogCount++; }
-                string fp = Fingerprint(e.Message);
-                if (IsError(e))
+                lock (sync)
                 {
-                    lock (sync) Result.NewErrorLogCount++;
+                    Result.LogSummaryTruncated |= gap;
+                    Result.LastLogSequence = e.Sequence;
+                    Result.NewLogCount++;
+                }
+                string fp = Fingerprint(e.Message);
+                bool isException = !string.IsNullOrWhiteSpace(e.Message) && Exceptions.IsMatch(e.Message);
+                if (isException || string.Equals(e.Level, "Error", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(e.Level, "Fatal", StringComparison.OrdinalIgnoreCase))
+                {
+                    lock (sync)
+                    {
+                        Result.NewErrorLogCount++;
+                        if (isException) Result.NewExceptionLogCount++;
+                        if (Result.LogErrorSamples.Count < 8 && !string.IsNullOrWhiteSpace(e.Message))
+                            Result.LogErrorSamples.Add(Short(e.Message, 240));
+                    }
                     JsonObject d = new JsonObject(); d.Add("level", e.Level); d.Add("sequence", e.Sequence); d.Add("operationId", e.OperationId); d.Add("source", e.Source);
                     AddFinding("RuntimeErrorLog", RuntimeMonitorSeverity.Error, fp, Short(e.Message, 800), d);
                 }
                 else if (string.Equals(e.Level, "Warning", StringComparison.OrdinalIgnoreCase))
                 {
                     int count;
-                    lock (sync) { warnings.TryGetValue(fp, out count); count++; warnings[fp] = count; }
+                    lock (sync)
+                    {
+                        Result.NewWarningLogCount++;
+                        warnings.TryGetValue(fp, out count);
+                        count++;
+                        warnings[fp] = count;
+                    }
                     if (count >= options.WarningBurstThreshold)
                     {
                         JsonObject d = new JsonObject(); d.Add("warningCount", count); d.Add("threshold", options.WarningBurstThreshold);
@@ -497,8 +543,46 @@ namespace RimWorldAutoTestHarness.Controller.Monitoring
 
         private async Task FinalPollAsync()
         {
+            const int maxFinalPages = 16;
+            bool completeLogPoll = false;
+            long targetSequence = 0;
             using (CancellationTokenSource c = new CancellationTokenSource(options.RequestTimeoutMilliseconds))
-                try { await PollLogsAsync(c.Token); } catch (OperationCanceledException) { AddFinding("MonitoringTailPollTimeout", RuntimeMonitorSeverity.Anomaly, "logs-tail-timeout", "Final log monitor poll timed out.", null); }
+            {
+                try
+                {
+                    // 在有界页数和超时预算内追平首次收尾读取时的日志上界，避免剩余超过一页的错误日志被漏读。
+                    for (int page = 0; page < maxFinalPages; page++)
+                    {
+                        long before = Volatile.Read(ref lastLogSequence);
+                        completeLogPoll = await PollLogsAsync(c.Token);
+                        if (!completeLogPoll) break;
+                        if (page == 0) targetSequence = Volatile.Read(ref latestLogSequence);
+                        long after = Volatile.Read(ref lastLogSequence);
+                        if (after >= targetSequence || after <= before) break;
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    AddFinding("MonitoringTailPollTimeout", RuntimeMonitorSeverity.Anomaly, "logs-tail-timeout", "Final log monitor poll timed out.", null);
+                }
+            }
+
+            bool truncated = false;
+            lock (sync)
+            {
+                if (Result.LogSummaryAvailable && (!completeLogPoll || Volatile.Read(ref lastLogSequence) < targetSequence))
+                    Result.LogSummaryTruncated = true;
+                truncated = Result.LogSummaryAvailable && Result.LogSummaryTruncated;
+            }
+            if (truncated)
+            {
+                JsonObject d = new JsonObject();
+                d.Add("lastReadSequence", Volatile.Read(ref lastLogSequence));
+                d.Add("targetSequence", targetSequence);
+                AddFinding("MonitoringLogTruncated", RuntimeMonitorSeverity.Error, "logs-truncated",
+                    "Runtime log monitoring did not observe the complete log range before shutdown.", d);
+            }
+
             using (CancellationTokenSource c = new CancellationTokenSource(options.RequestTimeoutMilliseconds))
                 try { await PollOperationsAsync(c.Token); } catch (OperationCanceledException) { AddFinding("MonitoringTailPollTimeout", RuntimeMonitorSeverity.Anomaly, "operations-tail-timeout", "Final operation monitor poll timed out.", null); }
         }
@@ -553,7 +637,11 @@ namespace RimWorldAutoTestHarness.Controller.Monitoring
                 RuntimeHealthStatus h = HealthFor(severity); if ((int)h > (int)Result.Status) Result.Status = h;
                 fatal = Result.Status == RuntimeHealthStatus.Fatal;
             }
-            if (fatal && !fatalCts.IsCancellationRequested) try { fatalCts.Cancel(); } catch (ObjectDisposedException) { }
+            if (fatal)
+            {
+                try { if (!fatalCts.IsCancellationRequested) fatalCts.Cancel(); }
+                catch (ObjectDisposedException) { }
+            }
         }
 
         private void WriteTelemetry(string kind)
@@ -570,7 +658,7 @@ namespace RimWorldAutoTestHarness.Controller.Monitoring
                 if (processId.HasValue) o.Add("rimWorldProcessId", processId.Value); else o.Add("rimWorldProcessId", JsonValue.Null);
                 if (workingSet.HasValue) o.Add("workingSetBytes", workingSet.Value); else o.Add("workingSetBytes", JsonValue.Null);
                 if (privateMemory.HasValue) o.Add("privateMemoryBytes", privateMemory.Value); else o.Add("privateMemoryBytes", JsonValue.Null);
-                o.Add("lastLogSequence", lastLogSequence);
+                o.Add("lastLogSequence", Volatile.Read(ref lastLogSequence));
                 lock (sync)
                 {
                     if (disposed) return;
@@ -625,13 +713,6 @@ namespace RimWorldAutoTestHarness.Controller.Monitoring
             if (s == RuntimeMonitorSeverity.Error) return RuntimeHealthStatus.Error;
             if (s == RuntimeMonitorSeverity.Anomaly) return RuntimeHealthStatus.Degraded;
             return RuntimeHealthStatus.Healthy;
-        }
-
-        private static bool IsError(EvidenceLogEntry e)
-        {
-            return e != null && (string.Equals(e.Level, "Error", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(e.Level, "Fatal", StringComparison.OrdinalIgnoreCase) ||
-                (!string.IsNullOrWhiteSpace(e.Message) && Exceptions.IsMatch(e.Message)));
         }
 
         private static long MaxLogSequence(JsonObject o)

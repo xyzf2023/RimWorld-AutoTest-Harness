@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Text;
 using System.Threading;
@@ -91,89 +92,96 @@ namespace RimWorldAutoTestHarness.Controller.RuntimeAgent
             }
         }
 
+        [DataContract]
         internal sealed class AgentRequestDto
         {
-            public int ProtocolVersion { get; set; }
-            public string RequestId { get; set; }
-            public string SessionId { get; set; }
-            public string Command { get; set; }
-            public AgentArgsDto Args { get; set; }
+            [DataMember(Name = "protocolVersion")] public int ProtocolVersion { get; set; }
+            [DataMember(Name = "requestId")] public string RequestId { get; set; }
+            [DataMember(Name = "sessionId")] public string SessionId { get; set; }
+            [DataMember(Name = "command")] public string Command { get; set; }
+            [DataMember(Name = "args")] public AgentArgsDto Args { get; set; }
         }
 
+        [DataContract]
         internal sealed class AgentArgsDto
         {
-            public string DefName { get; set; }
-            public string NearPawnId { get; set; }
-            public int MaxRadius { get; set; }
-            public bool UsePlayerFaction { get; set; }
-            public int Rotation { get; set; }
-            public bool RequireReachableInteractionCell { get; set; }
-            public string PathEndMode { get; set; }
-            public string Danger { get; set; }
-            public bool ReuseExisting { get; set; }
-            public bool CleanupRejectedCandidates { get; set; }
-            public string ThingId { get; set; }
+            [DataMember(Name = "defName")] public string DefName { get; set; }
+            [DataMember(Name = "nearPawnId")] public string NearPawnId { get; set; }
+            [DataMember(Name = "maxRadius")] public int MaxRadius { get; set; }
+            [DataMember(Name = "usePlayerFaction")] public bool UsePlayerFaction { get; set; }
+            [DataMember(Name = "rotation")] public int Rotation { get; set; }
+            [DataMember(Name = "requireReachableInteractionCell")] public bool RequireReachableInteractionCell { get; set; }
+            [DataMember(Name = "pathEndMode")] public string PathEndMode { get; set; }
+            [DataMember(Name = "danger")] public string Danger { get; set; }
+            [DataMember(Name = "reuseExisting")] public bool ReuseExisting { get; set; }
+            [DataMember(Name = "cleanupRejectedCandidates")] public bool CleanupRejectedCandidates { get; set; }
+            [DataMember(Name = "thingId")] public string ThingId { get; set; }
         }
 
+        [DataContract]
         internal sealed class AgentResponseDto
         {
-            public int ProtocolVersion { get; set; }
-            public string RequestId { get; set; }
-            public bool Success { get; set; }
-            public AgentResultDto Result { get; set; }
-            public AgentErrorDto Error { get; set; }
-            public AgentTimingDto Timing { get; set; }
+            [DataMember(Name = "protocolVersion")] public int ProtocolVersion { get; set; }
+            [DataMember(Name = "requestId")] public string RequestId { get; set; }
+            [DataMember(Name = "success")] public bool Success { get; set; }
+            [DataMember(Name = "result")] public AgentResultDto Result { get; set; }
+            [DataMember(Name = "error")] public AgentErrorDto Error { get; set; }
+            [DataMember(Name = "timing")] public AgentTimingDto Timing { get; set; }
         }
 
+        [DataContract]
         internal sealed class AgentResultDto
         {
-            public bool RuntimeReady { get; set; }
-            public string RuntimeVersion { get; set; }
-            public int ProtocolVersion { get; set; }
-            public int RimWorldPid { get; set; }
-            public string SessionId { get; set; }
-            public bool MainThreadResponsive { get; set; }
-            public long GameTick { get; set; }
-            public bool GameReady { get; set; }
-            public string LastHeartbeatAtUtc { get; set; }
-            public string CurrentCommand { get; set; }
-            public bool Created { get; set; }
-            public bool Reused { get; set; }
-            public string ThingId { get; set; }
-            public string DefName { get; set; }
-            public AgentCellDto Position { get; set; }
-            public int DistanceSquared { get; set; }
-            public int AttemptCount { get; set; }
-            public int RejectedCount { get; set; }
-            public AgentCellDto InteractionCell { get; set; }
-            public bool Reachable { get; set; }
-            public string PathEndMode { get; set; }
-            public string Danger { get; set; }
-            public string MapId { get; set; }
-            public long SearchMs { get; set; }
-            public long SpawnMs { get; set; }
-            public long ReachabilityMs { get; set; }
-            public long FixtureMs { get; set; }
+            [DataMember(Name = "runtimeReady")] public bool RuntimeReady { get; set; }
+            [DataMember(Name = "runtimeVersion")] public string RuntimeVersion { get; set; }
+            [DataMember(Name = "protocolVersion")] public int ProtocolVersion { get; set; }
+            [DataMember(Name = "rimWorldPid")] public int RimWorldPid { get; set; }
+            [DataMember(Name = "sessionId")] public string SessionId { get; set; }
+            [DataMember(Name = "mainThreadResponsive")] public bool MainThreadResponsive { get; set; }
+            [DataMember(Name = "gameTick")] public long GameTick { get; set; }
+            [DataMember(Name = "gameReady")] public bool GameReady { get; set; }
+            [DataMember(Name = "lastHeartbeatAtUtc")] public string LastHeartbeatAtUtc { get; set; }
+            [DataMember(Name = "currentCommand")] public string CurrentCommand { get; set; }
+            [DataMember(Name = "created")] public bool Created { get; set; }
+            [DataMember(Name = "reused")] public bool Reused { get; set; }
+            [DataMember(Name = "thingId")] public string ThingId { get; set; }
+            [DataMember(Name = "defName")] public string DefName { get; set; }
+            [DataMember(Name = "position")] public AgentCellDto Position { get; set; }
+            [DataMember(Name = "distanceSquared")] public int DistanceSquared { get; set; }
+            [DataMember(Name = "attemptCount")] public int AttemptCount { get; set; }
+            [DataMember(Name = "rejectedCount")] public int RejectedCount { get; set; }
+            [DataMember(Name = "interactionCell")] public AgentCellDto InteractionCell { get; set; }
+            [DataMember(Name = "reachable")] public bool Reachable { get; set; }
+            [DataMember(Name = "pathEndMode")] public string PathEndMode { get; set; }
+            [DataMember(Name = "danger")] public string Danger { get; set; }
+            [DataMember(Name = "mapId")] public string MapId { get; set; }
+            [DataMember(Name = "searchMs")] public long SearchMs { get; set; }
+            [DataMember(Name = "spawnMs")] public long SpawnMs { get; set; }
+            [DataMember(Name = "reachabilityMs")] public long ReachabilityMs { get; set; }
+            [DataMember(Name = "fixtureMs")] public long FixtureMs { get; set; }
         }
 
+        [DataContract]
         internal sealed class AgentCellDto
         {
-            public int X { get; set; }
-            public int Z { get; set; }
+            [DataMember(Name = "x")] public int X { get; set; }
+            [DataMember(Name = "z")] public int Z { get; set; }
         }
 
+        [DataContract]
         internal sealed class AgentErrorDto
         {
-            public string ErrorCode { get; set; }
-            public string Message { get; set; }
-            public string Stage { get; set; }
+            [DataMember(Name = "errorCode")] public string ErrorCode { get; set; }
+            [DataMember(Name = "message")] public string Message { get; set; }
+            [DataMember(Name = "stage")] public string Stage { get; set; }
         }
 
+        [DataContract]
         internal sealed class AgentTimingDto
         {
-            public long QueueMs { get; set; }
-            public long ExecuteMs { get; set; }
-            public long TotalMs { get; set; }
+            [DataMember(Name = "queueMs")] public long QueueMs { get; set; }
+            [DataMember(Name = "executeMs")] public long ExecuteMs { get; set; }
+            [DataMember(Name = "totalMs")] public long TotalMs { get; set; }
         }
     }
 }

@@ -85,13 +85,13 @@ $wait = $ast.FindAll({param($n)
     $n.Extent.Text.Contains('$process.WaitForExit(500)')
 }, $true) | Select-Object -First 1
 Check ($null -ne $wait) '主循环使用进程退出事件等待'
-$waitLoop = [scriptblock]::Create('while ($true) { ' + $wait.Extent.Text + ' }')
+$waitLoop = [scriptblock]::Create('for ($iter = 0; $iter -lt 1; $iter++) { ' + $wait.Extent.Text + ' }')
 foreach ($exited in @($false,$true)) {
     $process = [pscustomobject]@{HasExited=$exited;Calls=0;Milliseconds=0}
     $process | Add-Member ScriptMethod WaitForExit { param($milliseconds) $this.Calls++; $this.Milliseconds=$milliseconds; return $true }
     & $waitLoop
     Check ($process.Calls -eq [int](-not $exited)) '只在进程存在且尚未退出时访问等待句柄'
-    if (-not $exited) { Check ($process.Milliseconds -eq 500) '保留 500 毫秒超时上限，提前退出立即跳出主循环' }
+    if (-not $exited) { Check ($process.Milliseconds -eq 500) '保留 500 毫秒超时上限，提前退出立即进入下一轮校验' }
 }
 $process=$null
 & $waitLoop

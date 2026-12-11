@@ -89,7 +89,7 @@ internal sealed class ToolCatalog(AutomationService automation)
             ["rimWorldPath"] = Text("Steam 游戏安装目录；省略时使用 RIMWORLD_DIR"),
             ["profilePath"] = Text("包含 Config 的数据根目录；省略时使用玩家数据目录"),
             ["savePath"] = Text(".rws 存档绝对路径；省略时选取最新存档"),
-            ["launchMode"] = Choice("启动窗口模式，默认 NoWindow（无窗口后台采样）", "NoWindow", "Foreground"),
+            ["launchMode"] = Choice("启动窗口模式，默认 NoWindow（无窗口后台采样），可选 Foreground（前台观察）", "NoWindow", "Foreground"),
             ["deep"] = Flag("在基线后另采受控方法热点、调用树与可归因 MOD 排名"),
             ["buildHarness"] = Flag("运行前由标准启动器构建 Harness"),
             ["workshopPath"] = Text("可选 Workshop 根目录"), ["modSources"] = Paths("额外 MOD 来源目录")

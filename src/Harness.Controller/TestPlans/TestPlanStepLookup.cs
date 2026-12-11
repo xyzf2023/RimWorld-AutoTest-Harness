@@ -9,6 +9,8 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
     {
         internal static JsonObject Search(string query, int limit)
         {
+            if (string.IsNullOrWhiteSpace(query))
+                throw new ArgumentException("query must not be empty.", nameof(query));
             var specs = TestPlanStepRegistry.Default.Registrations.Select(entry => entry.Spec);
             var exact = specs.FirstOrDefault(spec => string.Equals(spec.ElementName, query, StringComparison.OrdinalIgnoreCase));
             var output = new JsonObject();
@@ -19,9 +21,10 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
             {
                 var steps = new JsonArray();
                 var notFound = new JsonArray();
-                foreach (string part in query.Split(','))
+                foreach (string part in query.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
                 {
                     string name = part.Trim();
+                    if (name.Length == 0) continue;
                     var spec = specs.FirstOrDefault(candidate =>
                         string.Equals(candidate.ElementName, name, StringComparison.OrdinalIgnoreCase));
                     if (spec == null) notFound.Add(new JsonString(name));

@@ -12,6 +12,7 @@ namespace RimWorldAutoTestHarness.NonActivatingProcessLauncher
     internal static class Program
     {
         private const uint STARTF_USESHOWWINDOW = 0x00000001;
+        private const short SW_SHOWNORMAL = 1;
         private const short SW_SHOWNOACTIVATE = 4;
         private const uint DESKTOP_ALL_ACCESS = 0x01FF;
         private const int UOI_NAME = 2;
@@ -79,6 +80,7 @@ namespace RimWorldAutoTestHarness.NonActivatingProcessLauncher
                 string desktopName = DecodeOptional(GetArg(args, "--desktop-name-base64"));
                 string stdoutPath = DecodeOptional(GetArg(args, "--stdout-base64"));
                 string stderrPath = DecodeOptional(GetArg(args, "--stderr-base64"));
+                bool activateWindow = HasFlag(args, "--activate");
                 bool redirect = !string.IsNullOrEmpty(stdoutPath);
                 if (redirect != !string.IsNullOrEmpty(stderrPath))
                     throw new ArgumentException("Provide both stdout and stderr paths.");
@@ -134,13 +136,15 @@ namespace RimWorldAutoTestHarness.NonActivatingProcessLauncher
                     }
                 }
 
+                short showWindow = (activateWindow && !isolatedDesktop) ? SW_SHOWNORMAL : SW_SHOWNOACTIVATE;
+                string showWindowName = showWindow == SW_SHOWNORMAL ? "SW_SHOWNORMAL" : "SW_SHOWNOACTIVATE";
                 var startup = new STARTUPINFOEX
                 {
                     StartupInfo = new STARTUPINFO
                     {
                         cb = Marshal.SizeOf(typeof(STARTUPINFO)),
                         dwFlags = STARTF_USESHOWWINDOW,
-                        wShowWindow = SW_SHOWNOACTIVATE,
+                        wShowWindow = showWindow,
                         lpDesktop = isolatedDesktop ? desktopName : null
                     }
                 };
@@ -222,7 +226,7 @@ namespace RimWorldAutoTestHarness.NonActivatingProcessLauncher
                     "\"processStartTimeUtc\":\"" + JsonEscape(processStartTimeUtc) + "\"," +
                     "\"helperPid\":" + Process.GetCurrentProcess().Id + "," +
                     "\"startupInfoFlags\":\"STARTF_USESHOWWINDOW" + (redirect ? "|STARTF_USESTDHANDLES" : "") + "\"," +
-                    "\"startupShowCommand\":\"SW_SHOWNOACTIVATE\"," +
+                    "\"startupShowCommand\":\"" + showWindowName + "\"," +
                     "\"isolatedDesktop\":" + (isolatedDesktop ? "true" : "false") + "," +
                     "\"desktopName\":\"" + JsonEscape(desktopName) + "\"," +
                     "\"helperDesktopName\":\"" + JsonEscape(helperDesktopName) + "\"," +
@@ -237,7 +241,7 @@ namespace RimWorldAutoTestHarness.NonActivatingProcessLauncher
                 Console.WriteLine(
                     "NonActivatingProcessLauncher: created pid=" + childPid +
                     (isolatedDesktop ? " desktop=" + desktopName : "") +
-                    " with SW_SHOWNOACTIVATE");
+                    " with " + showWindowName);
 
                 if (isolatedDesktop)
                 {
@@ -446,6 +450,18 @@ namespace RimWorldAutoTestHarness.NonActivatingProcessLauncher
                 }
             }
             return null;
+        }
+
+        private static bool HasFlag(string[] args, string flag)
+        {
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (string.Equals(args[i], flag, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static string DecodeRequired(string value, string name)

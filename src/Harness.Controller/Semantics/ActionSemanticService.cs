@@ -8,6 +8,7 @@ namespace RimWorldAutoTestHarness.Controller.Semantics
     internal static class ActionSemanticService
     {
         private static readonly TimeSpan MovePollInterval = TimeSpan.FromMilliseconds(250);
+        private static readonly TimeSpan PauseRestoreTimeout = TimeSpan.FromSeconds(10);
 
         public static async Task<JsonObject> DraftAsync(
             IGameRuntime runtime,
@@ -119,47 +120,72 @@ namespace RimWorldAutoTestHarness.Controller.Semantics
             PawnSnapshot afterOrder = await PawnSemanticService.SnapshotAsync(runtime, pawnId, cancellationToken);
             string observedJob = afterOrder.Job;
 
-            if (initialPaused)
-            {
-                await runtime.PauseGameAsync(false, cancellationToken);
-            }
-
-            System.Diagnostics.Stopwatch stopwatch = System.Diagnostics.Stopwatch.StartNew();
             PawnSnapshot last = afterOrder;
             bool reached = false;
-
-            while (stopwatch.Elapsed < timeout)
+            long ticksEnd;
+            Exception moveFailure = null;
+            try
             {
-                await Task.Delay(MovePollInterval, cancellationToken);
-                last = await PawnSemanticService.SnapshotAsync(runtime, pawnId, cancellationToken);
-
-                if (last.Dead || last.Downed)
+                if (initialPaused)
                 {
-                    await RestorePauseAsync(runtime, initialPaused, cancellationToken);
-                    throw new SemanticException(
-                        SemanticErrorKind.ActionRejected,
-                        "Pawn became dead or downed during the move.",
-                        BuildMoveFailureDetails(before, targetX, targetZ, last, operationId));
+                    await GameSemanticService.PauseAsync(runtime, false, cancellationToken);
                 }
 
-                if (last.X == targetX && last.Z == targetZ)
+                System.Diagnostics.Stopwatch stopwatch = System.Diagnostics.Stopwatch.StartNew();
+                while (stopwatch.Elapsed < timeout)
                 {
-                    reached = true;
-                    break;
+                    await Task.Delay(MovePollInterval, cancellationToken);
+                    last = await PawnSemanticService.SnapshotAsync(runtime, pawnId, cancellationToken);
+
+                    if (last.Dead || last.Downed)
+                    {
+                        throw new SemanticException(
+                            SemanticErrorKind.ActionRejected,
+                            "Pawn became dead or downed during the move.",
+                            BuildMoveFailureDetails(before, targetX, targetZ, last, operationId));
+                    }
+
+                    if (last.X == targetX && last.Z == targetZ)
+                    {
+                        reached = true;
+                        break;
+                    }
+                }
+
+                ticksEnd = await GameSemanticService.ReadTicksAsync(runtime, cancellationToken);
+                if (!reached)
+                {
+                    JsonObject details = BuildMoveFailureDetails(before, targetX, targetZ, last, operationId);
+                    details.Add("timeoutSeconds", (long)timeout.TotalSeconds);
+                    throw new SemanticException(
+                        SemanticErrorKind.SemanticTimeout,
+                        "Pawn did not reach the target cell before the timeout.",
+                        details);
                 }
             }
-
-            long ticksEnd = await GameSemanticService.ReadTicksAsync(runtime, cancellationToken);
-            await RestorePauseAsync(runtime, initialPaused, cancellationToken);
-
-            if (!reached)
+            catch (Exception ex)
             {
-                JsonObject details = BuildMoveFailureDetails(before, targetX, targetZ, last, operationId);
-                details.Add("timeoutSeconds", (long)timeout.TotalSeconds);
-                throw new SemanticException(
-                    SemanticErrorKind.SemanticTimeout,
-                    "Pawn did not reach the target cell before the timeout.",
-                    details);
+                moveFailure = ex;
+                throw;
+            }
+            finally
+            {
+                if (initialPaused)
+                {
+                    // 取消暂停可能已在游戏端生效，恢复必须使用独立的限时令牌并核验回执。
+                    using var restore = new CancellationTokenSource(PauseRestoreTimeout);
+                    try { await GameSemanticService.PauseAsync(runtime, true, restore.Token); }
+                    catch (Exception ex)
+                    {
+                        JsonObject details = BuildMoveFailureDetails(before, targetX, targetZ, last, operationId);
+                        details.Add("pauseRestoreError", DescribeMoveError(ex));
+                        if (moveFailure != null) details.Add("moveError", DescribeMoveError(moveFailure));
+                        throw new SemanticException(
+                            SemanticErrorKind.SemanticVerificationFailed,
+                            "Could not confirm that the original paused state was restored after the move request.",
+                            details);
+                    }
+                }
             }
 
             JsonObject output = new JsonObject();
@@ -185,15 +211,19 @@ namespace RimWorldAutoTestHarness.Controller.Semantics
             return output;
         }
 
-        private static async Task RestorePauseAsync(
-            IGameRuntime runtime,
-            bool initialPaused,
-            CancellationToken cancellationToken)
+        private static JsonObject DescribeMoveError(Exception error)
         {
-            if (initialPaused)
+            JsonObject details = new JsonObject();
+            details.Add("kind", error switch
             {
-                await runtime.PauseGameAsync(true, cancellationToken);
-            }
+                SemanticException semantic => semantic.Kind.ToString(),
+                BridgeException bridge => bridge.Kind.ToString(),
+                OperationCanceledException => "Cancelled",
+                _ => error.GetType().Name
+            });
+            details.Add("message", error.Message);
+            if (error is SemanticException { Details: not null } semanticError) details.Add("details", semanticError.Details);
+            return details;
         }
 
         private static JsonObject BuildPawnDetails(PawnSnapshot pawn)

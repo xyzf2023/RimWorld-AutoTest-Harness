@@ -75,7 +75,7 @@ internal static class MainButtonHooks
                 a.Fail("MainButtonWrongContext", "The game changed during the worker call.");
                 return;
             }
-            if (a.Game != null) a.ReturnedOpenTabDefName = Find.MainTabsRoot.OpenTab?.defName;
+            if (a.Game != null) a.ReturnedOpenTabDefName = Find.MainTabsRoot?.OpenTab?.defName;
             a.InterfaceReturned = true;
             if (a.ActivationCount != 1 || !a.WorkerReturned)
                 a.Fail("MainButtonActivationUnconfirmed", "The interface declined or did not return through the target worker.");

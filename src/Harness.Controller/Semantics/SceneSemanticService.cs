@@ -109,7 +109,7 @@ namespace RimWorldAutoTestHarness.Controller.Semantics
             JsonArray verifiedCells = new JsonArray();
             for (int cz = z; cz < z + height && !verified; cz++)
             {
-                for (int cx = x; cx < x + width; cx++)
+                for (int cx = x; cx < x + width && !verified; cx++)
                 {
                     JsonObject cellResult = SemanticJson.ResultObject(
                         await runtime.GetCellInfoAsync(cx, cz, cancellationToken),
@@ -118,7 +118,7 @@ namespace RimWorldAutoTestHarness.Controller.Semantics
                     int? designationCount = SemanticJson.GetInt(cell, "designationCount");
                     JsonValue blueprintsValue;
                     int blueprintCount = 0;
-                    if (cell.TryGet("blueprintBuildDefs", out blueprintsValue) && blueprintsValue.IsArray)
+                    if (cell != null && cell.TryGet("blueprintBuildDefs", out blueprintsValue) && blueprintsValue.IsArray)
                     {
                         blueprintCount = blueprintsValue.AsArray().Count;
                     }

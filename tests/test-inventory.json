@@ -6,7 +6,7 @@
                         "category":  "fast",
                         "requiresGame":  false,
                         "reason":  "核心离线回归（当前构建产物/模拟服务）",
-                        "offlineReviewSha256":  "A801920A09D7424324E69E46039AC448EED008AB0233D66E1439E2928C83F962"
+                        "offlineReviewSha256":  "5874E4890474DF38DF1A817D53E14D3FBEA3C6FEBE88FAE5AE1317F70F16E910"
                     },
                     {
                         "path":  "build-pipeline-smoke.ps1",
@@ -22,7 +22,7 @@
                         "category":  "extended",
                         "requiresGame":  false,
                         "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
-                        "offlineReviewSha256":  "FCE6529AC8E916C016225F13D063CFBD594DDE02A168DD280498AA9B01433BB8",
+                        "offlineReviewSha256":  "92DE37112A99A7AA3A4984614995D93C7CB57C2F86B3325600FAF9F5BC785F0E",
                         "parameters":  {
                                            "OutputDirectory":  "{output}"
                                        }
@@ -123,7 +123,7 @@
                         "category":  "extended",
                         "requiresGame":  false,
                         "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
-                        "offlineReviewSha256":  "E07677F6706EB3816D7612E2F39BFFADA3EB56E7D2EA37D65AF78E437346164D"
+                        "offlineReviewSha256":  "D6A63877225A517A5459C52FE6A170213CF284529828B9A90250C89226F72023"
                     },
                     {
                         "path":  "gas-density-plan-offline.ps1",
@@ -236,7 +236,7 @@
                         "category":  "fast",
                         "requiresGame":  false,
                         "reason":  "核心离线回归（当前构建产物/模拟服务）",
-                        "offlineReviewSha256":  "5C51702A60C7BC961B18CB98B01448AF735A94A29D71875839F31AAD55A02060"
+                        "offlineReviewSha256":  "22B3DC469192A26139CC2C58F035D9BA73160C32ADD1716B4A68E73B7B880D11"
                     },
                     {
                         "path":  "launcher-json-date-compat-smoke.ps1",
@@ -518,7 +518,7 @@
                         "category":  "extended",
                         "requiresGame":  false,
                         "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
-                        "offlineReviewSha256":  "2DDA7F4800F6CF7A5E93960E0AADE5EEE8CE71794734012268DE6518BB801534",
+                        "offlineReviewSha256":  "A94491FDD52A82EC9B273C7D8295C9252FD2BF75FD608B2070F9F7E8ABCF4AFB",
                         "parameters":  {
                                            "OutputDirectory":  "{output}"
                                        }
@@ -856,7 +856,7 @@
                         "category":  "extended",
                         "requiresGame":  false,
                         "reason":  "全量离线回归；可能需要外部夹具、程序集或较长等待",
-                        "offlineReviewSha256":  "4B5A8C22C18F813D11B6BBDA301FB87E08076707EA266477B18176D2605BB8B9"
+                        "offlineReviewSha256":  "003626E8F86E1AA682F4D5CC6EC970025A1F2E1F050265F545A5C0A81459A6FC"
                     },
                     {
                         "path":  "testplan-runtime-smoke.ps1",
@@ -892,14 +892,14 @@
                         "category":  "static",
                         "requiresGame":  false,
                         "reason":  "源码、文档、资产或静态验证契约",
-                        "offlineReviewSha256":  "566EA9BF23BA2918C786610B527B82ED74073B57AA5C723164A89DC83CBE4941"
+                        "offlineReviewSha256":  "89657A5F46AE73955236C8A5890B95713FB62918EDC41FDD387EA05051A9A35E"
                     },
                     {
                         "path":  "warm-session-lazy-reset-smoke.ps1",
                         "category":  "fast",
                         "requiresGame":  false,
                         "reason":  "核心离线回归（当前构建产物/模拟服务）",
-                        "offlineReviewSha256":  "10410F9959B00845D4BFCF0EAF73A1788AE93E9C018AE8DE6A3A4495D1BA3615"
+                        "offlineReviewSha256":  "C7E05C1FF9FD7B5A076F17C8D730F7C85459E9484644FC5AC1775A437B3A58E9"
                     },
                     {
                         "path":  "world-targeter-hooks-offline.ps1",
@@ -915,14 +915,14 @@
                         "category":  "fast",
                         "requiresGame":  false,
                         "reason":  "核心离线回归（轻量直连模式配置、单进程互斥锁、目录联接与滚动清理保护）",
-                        "offlineReviewSha256":  "2E0D25335D9EDA8D7DF31501EB347218D06B2BF43F313707EB105E760C972296"
+                        "offlineReviewSha256":  "A312AD93561B261AAF4BEE3EBCB2A68B47BA1A2C6FC949F4E90AF505F77284ED"
                     },
                     {
                         "path":  "lightweight-warm-session-smoke.ps1",
                         "category":  "fast",
                         "requiresGame":  false,
                         "reason":  "核心离线回归（轻量模式常驻会话状态、模式切换识别与活跃目录保护）",
-                        "offlineReviewSha256":  "6ED708F6E274C785406F4D9404DCFBA1201FA9C13F787FCBE93D34AED06FC4AC"
+                        "offlineReviewSha256":  "8BA3080D2544CAB0490CF59EA538D9FB64C993A735D19E436CCDD74238B5F60A"
                     }
                 ]
 }

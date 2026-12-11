@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using RimWorldAutoTestHarness.Controller.Bridge;
@@ -50,7 +51,6 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans.Steps
                 AssertThingAbsent);
             registry.RegisterExecutable(
                 new PlanStepSpec("AssertNoErrorLog", TestPlanStepKind.Executable, TestPlanResultPolicy.Forbidden)
-                    .WithSingleGameRequest()
                     .WithMutation(StepMutationMetadata.PureRead),
                 AssertNoErrorLog);
         }
@@ -138,34 +138,75 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans.Steps
 
         internal static async Task<object> AssertNoErrorLog(IGameRuntime runtime, TestPlanContext context, TestStepModel step, CancellationToken ct)
         {
-            JsonObject logs = await EvidenceSemanticService.LogsAsync(runtime, 500, null, null, ct);
-            List<string> errors = new List<string>();
-            JsonValue entries;
-            if (logs.TryGet("logs", out entries) && entries.IsArray)
+            const int pageSize = 500;
+            long cursor = context.LogBaselineSequence;
+            var page = await ReadLogPageAsync(runtime, pageSize, cursor, ct);
+            long? latest = page.LatestSequence;
+            if (!latest.HasValue)
             {
-                JsonArray array = entries.AsArray();
-                for (int i = 0; i < array.Count; i++)
+                // 旧日志端点未提供尾序号时，通过无游标的尾页确定本次断言上界。
+                var tail = await ReadLogPageAsync(runtime, 1, null, ct);
+                JsonArray tailEntries = tail.Entries;
+                EvidenceLogEntry tailEntry = tailEntries.Count > 0 && tailEntries[tailEntries.Count - 1].IsObject
+                    ? EvidenceLogEntry.Parse(tailEntries[tailEntries.Count - 1].AsObject())
+                    : null;
+                latest = tailEntries.Count == 0 ? 0 : tailEntry?.Sequence;
+                if (tailEntries.Count > 0 && (!latest.HasValue || latest.Value <= 0))
+                    throw IncompleteLogRange("the latest log entry has no valid sequence");
+            }
+            if (!latest.HasValue || latest.Value < cursor)
+                throw IncompleteLogRange("the latest sequence precedes the case baseline");
+            if (latest.Value == cursor && page.Entries.Count != 0)
+                throw IncompleteLogRange("the log page contradicts the reported end of the range");
+
+            long end = latest.Value;
+            int errorCount = 0;
+            List<string> sample = new List<string>();
+            while (cursor < end)
+            {
+                long before = cursor;
+                JsonArray entries = page.Entries;
+                for (int i = 0; i < entries.Count && cursor < end; i++)
                 {
-                    if (!array[i].IsObject) continue;
-                    JsonObject entry = array[i].AsObject();
-                    long? sequence = SemanticJson.GetLong(entry, "sequence");
-                    string level = SemanticJson.GetString(entry, "level");
-                    if (sequence.HasValue && sequence.Value > context.LogBaselineSequence && string.Equals(level, "error", StringComparison.OrdinalIgnoreCase))
-                        errors.Add(SemanticJson.GetString(entry, "message") ?? "(no message)");
+                    EvidenceLogEntry entry = entries[i].IsObject ? EvidenceLogEntry.Parse(entries[i].AsObject()) : null;
+                    if (entry == null || entry.Sequence != cursor + 1 || string.IsNullOrWhiteSpace(entry.Level))
+                        throw IncompleteLogRange("missing or invalid log entry at sequence " + (cursor + 1));
+                    cursor = entry.Sequence;
+                    if (string.Equals(entry.Level, "Error", StringComparison.OrdinalIgnoreCase))
+                    {
+                        errorCount++;
+                        if (sample.Count < 10) sample.Add(entry.Message ?? "(no message)");
+                    }
                 }
+                if (cursor == before)
+                    throw IncompleteLogRange("the log page ended before sequence " + end);
+                if (cursor < end) page = await ReadLogPageAsync(runtime, pageSize, cursor, ct);
             }
 
-            if (errors.Count > 0)
-            {
-                string[] sample = errors.Count <= 10 ? errors.ToArray() : errors.GetRange(0, 10).ToArray();
-                throw Failed("AssertNoErrorLog failed: " + errors.Count + " new error log(s) after baseline " + context.LogBaselineSequence + "." + Environment.NewLine + string.Join(Environment.NewLine, sample));
-            }
+            if (errorCount > 0)
+                throw Failed("AssertNoErrorLog failed: " + errorCount + " new error log(s) after baseline " + context.LogBaselineSequence + "." + Environment.NewLine + string.Join(Environment.NewLine, sample));
 
             JsonObject output = new JsonObject();
             output.Add("ok", true);
             output.Add("newErrorCount", 0);
             output.Add("checkedFromSequence", context.LogBaselineSequence);
+            output.Add("checkedThroughSequence", end);
             return output;
+        }
+
+        private static async Task<(long? LatestSequence, JsonArray Entries)> ReadLogPageAsync(
+            IGameRuntime runtime, int limit, long? cursor, CancellationToken ct)
+        {
+            JsonValue response = await runtime.ListLogsAsync(limit, cursor?.ToString(CultureInfo.InvariantCulture), ct);
+            JsonObject page = SemanticJson.ResultObject(response, "list_logs returned a non-object result.");
+            if (!page.TryGet("logs", out JsonValue logs) || !logs.IsArray)
+                throw IncompleteLogRange("list_logs did not return a log array");
+            return (SemanticJson.GetLong(page, "latestSequence"), logs.AsArray());
+        }
+
+        private static TestPlanException IncompleteLogRange(string reason)
+        {
+            return new TestPlanException(TestPlanErrorKind.StepError, "AssertNoErrorLog could not verify the complete log range: " + reason + ".");
         }
 
         private static TestPlanException Failed(string message)

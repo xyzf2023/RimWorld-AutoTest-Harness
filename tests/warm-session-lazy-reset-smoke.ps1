@@ -23,6 +23,8 @@ try {
         $startPresetSnapshotName = 'StartPreset.json'
         $ForceRestart = $false
         $BuildHarness = $false
+        $isLightweight = $false
+        $effectiveExecutionMode = 'Standard'
         $preflight = [pscustomobject]@{satisfied=$true; declared=$true; prerequisiteDeclaration='fixture.json'; warmEvidencePath='single-preflight.json'}
         [IO.File]::WriteAllText((Join-Path $runDirectory 'ProcessOwnership.json'), '{"processId":100}')
         [IO.File]::WriteAllText((Join-Path $runDirectory 'RuntimeAgentToken.txt'), 'fixture-token')
@@ -91,7 +93,10 @@ try {
             $fixture.Session=$Value
         }
         function Stop-ManagedProcess { $fixture.Stops++ }
+        $effectiveExecutionMode = 'Standard'
+        $isLightweight = $false
         function Get-HarnessRunsRoot { $fixtureRoot }
+        function Get-HarnessModeRunsRoot { $fixtureRoot }
         function Read-HarnessRunSummary { @{slot=1; gameVersion='offline'; dependencies=@(); gameFingerprint='fixture'} }
         function Set-HarnessRunSummary {
             if ($fixture.SummaryFails -and $fixture.Events.Contains('test-plan')) { throw 'fixture summary write failed' }

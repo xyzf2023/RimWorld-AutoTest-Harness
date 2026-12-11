@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.Serialization;
 using RimWorldAutoTestHarness.IO;
+using RimWorldAutoTestHarness.Tools;
 using Verse;
 
 namespace RimWorldAutoTestHarness.Cases
@@ -21,8 +22,9 @@ namespace RimWorldAutoTestHarness.Cases
 
         private int tickStart;
         private int tickEnd;
-        private int baselineErrorCount;
-        private int baselineWarningCount;
+        private long logBaselineSequence;
+        private long baselineErrorCount;
+        private long baselineWarningCount;
         private bool changedPauseState;
         private bool previousPaused;
         private ModSmokeAuditReport report;
@@ -41,7 +43,9 @@ namespace RimWorldAutoTestHarness.Cases
             TestAssert.NotNull(Current.Game, "Current.Game 不应为空。");
             TestAssert.NotNull(Find.CurrentMap, "Find.CurrentMap 不应为空。");
 
-            CountLogMessages(out baselineErrorCount, out baselineWarningCount, null);
+            // 在主线程读取 Messages，让待入队的后台日志先进入 AgentJournal。
+            _ = Log.Messages;
+            (logBaselineSequence, baselineErrorCount, baselineWarningCount, _) = AgentJournal.CaptureLogWindow();
 
             if (Find.TickManager != null && Find.TickManager.Paused)
             {
@@ -59,12 +63,10 @@ namespace RimWorldAutoTestHarness.Cases
             yield return context.WaitTicks(SmokeTicks);
             tickEnd = context.CurrentGameTick;
 
-            List<string> newErrors = new List<string>();
-            int endErrorCount;
-            int endWarningCount;
-            CountLogMessages(out endErrorCount, out endWarningCount, newErrors);
-
-            report = BuildReport(context, endErrorCount, endWarningCount, newErrors);
+            _ = Log.Messages;
+            var logs = AgentJournal.CaptureLogWindow(logBaselineSequence, MaxErrorSamples);
+            report = BuildReport(context, logs.Cursor, logs.Errors, logs.Warnings,
+                logs.ErrorSamples.Select(FormatErrorSample).ToList());
         }
 
         protected override IEnumerable<TestYield> Assert(AutoTestCaseContext context)
@@ -115,8 +117,9 @@ namespace RimWorldAutoTestHarness.Cases
 
         private ModSmokeAuditReport BuildReport(
             AutoTestCaseContext context,
-            int endErrorCount,
-            int endWarningCount,
+            long endLogSequence,
+            long endErrorCount,
+            long endWarningCount,
             List<string> errorSamples)
         {
             Dictionary<string, ModAuditEntry> byPackage = new Dictionary<string, ModAuditEntry>(StringComparer.OrdinalIgnoreCase);
@@ -150,9 +153,6 @@ namespace RimWorldAutoTestHarness.Cases
                 out nonOfficialSilentIssues,
                 out silentIssuesTruncated);
 
-            int newErrors = Math.Max(0, endErrorCount - baselineErrorCount);
-            int newWarnings = Math.Max(0, endWarningCount - baselineWarningCount);
-
             return new ModSmokeAuditReport
             {
                 RunId = context.RunId,
@@ -163,9 +163,11 @@ namespace RimWorldAutoTestHarness.Cases
                 TotalRecipeDefs = DefDatabase<RecipeDef>.DefCount,
                 TotalResearchDefs = DefDatabase<ResearchProjectDef>.DefCount,
                 BaselineErrorCount = baselineErrorCount,
-                NewErrorCount = newErrors,
+                NewErrorCount = endErrorCount - baselineErrorCount,
                 BaselineWarningCount = baselineWarningCount,
-                NewWarningCount = newWarnings,
+                NewWarningCount = endWarningCount - baselineWarningCount,
+                LogBaselineSequence = logBaselineSequence,
+                LogEndSequence = endLogSequence,
                 SilentDefIssueCount = totalSilentIssues,
                 NonOfficialSilentIssueCount = nonOfficialSilentIssues,
                 SilentDefIssuesTruncated = silentIssuesTruncated,
@@ -303,36 +305,13 @@ namespace RimWorldAutoTestHarness.Cases
             }
         }
 
-        private void CountLogMessages(out int errors, out int warnings, List<string> newErrorSamples)
+        private static string FormatErrorSample(string message)
         {
-            errors = 0;
-            warnings = 0;
-            IEnumerable<LogMessage> messages = Log.Messages;
-            if (messages == null) return;
-
-            int seenErrors = 0;
-            foreach (LogMessage message in messages)
-            {
-                if (message == null) continue;
-                if (message.type == LogMessageType.Error)
-                {
-                    seenErrors++;
-                    errors++;
-                    if (newErrorSamples != null && seenErrors > baselineErrorCount && newErrorSamples.Count < MaxErrorSamples)
-                    {
-                        string text = message.text ?? string.Empty;
-                        int newline = text.IndexOf('\n');
-                        if (newline >= 0) text = text.Substring(0, newline);
-                        text = text.Trim();
-                        if (text.Length > 200) text = text.Substring(0, 200) + "...";
-                        newErrorSamples.Add(text);
-                    }
-                }
-                else if (message.type == LogMessageType.Warning)
-                {
-                    warnings++;
-                }
-            }
+            string text = message ?? string.Empty;
+            int newline = text.IndexOf('\n');
+            if (newline >= 0) text = text.Substring(0, newline);
+            text = text.Trim();
+            return text.Length > 200 ? text.Substring(0, 200) + "..." : text;
         }
 
         [DataContract]
@@ -345,10 +324,12 @@ namespace RimWorldAutoTestHarness.Cases
             [DataMember(Name = "totalThingDefs")] public int TotalThingDefs;
             [DataMember(Name = "totalRecipeDefs")] public int TotalRecipeDefs;
             [DataMember(Name = "totalResearchDefs")] public int TotalResearchDefs;
-            [DataMember(Name = "baselineErrorCount")] public int BaselineErrorCount;
-            [DataMember(Name = "newErrorCount")] public int NewErrorCount;
-            [DataMember(Name = "baselineWarningCount")] public int BaselineWarningCount;
-            [DataMember(Name = "newWarningCount")] public int NewWarningCount;
+            [DataMember(Name = "baselineErrorCount")] public long BaselineErrorCount;
+            [DataMember(Name = "newErrorCount")] public long NewErrorCount;
+            [DataMember(Name = "baselineWarningCount")] public long BaselineWarningCount;
+            [DataMember(Name = "newWarningCount")] public long NewWarningCount;
+            [DataMember(Name = "logBaselineSequence")] public long LogBaselineSequence;
+            [DataMember(Name = "logEndSequence")] public long LogEndSequence;
             [DataMember(Name = "silentDefIssueCount")] public int SilentDefIssueCount;
             [DataMember(Name = "nonOfficialSilentIssueCount")] public int NonOfficialSilentIssueCount;
             [DataMember(Name = "silentDefIssuesTruncated")] public bool SilentDefIssuesTruncated;

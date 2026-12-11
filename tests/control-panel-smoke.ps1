@@ -210,6 +210,11 @@ try {
         $poolPreview = (Http '/api/command/preview' POST @{kind='pool';action=$action;slotNumber=2;rimWorldPath=$game}).Json
         Check ($poolPreview.command -match $action -and $poolPreview.command -match 'game-pool.ps1') "游戏池 $action 生成固定维护命令但不执行"
     }
+    $forceBody = @{kind='pool';action='Reset';slotNumber=2;rimWorldPath=$game;force=$true}
+    $null = Http '/api/command/preview' POST $forceBody 400
+    $forceBody.expectedRunId = '20261203-010000-a1b2c3'
+    $forcePreview = (Http '/api/command/preview' POST $forceBody).Json
+    Check ($forcePreview.arguments -contains '-Force' -and $forcePreview.arguments -contains '-ExpectedRunId' -and $forcePreview.arguments -contains $forceBody.expectedRunId) '面板强制复位必须将已确认 RunId 交给维护脚本'
     $warmStatus = (Http '/api/command/start' POST @{kind='warm';command='status';sessionName='panel-fixture'}).Json
     $warmCancel = (Http '/api/job/cancel' POST @{id=$warmStatus.jobId}).Json
     $warmFinished = Wait-Job $warmStatus.jobId
@@ -242,6 +247,17 @@ try {
     Check ($null -ne $evidence.result -and $null -ne $evidence.testPlanResult -and $null -ne $evidence.launchStages) '看板读取三类标准运行证据'
     Check (($evidence.framePerformance | ConvertTo-Json -Depth 20) -match '8.5') '帧性能字段保留数值供前端对照'
     Check ($evidence.testPlanResult.cases[0].phases.assert[0].message -eq '保留面板原始详情' -and $null -ne $evidence.storage -and $null -ne $evidence.artifacts) 'Panel 保留原始步骤详情、storage 和 artifacts，不受 MCP 摘要精简影响'
+    $modeFile = Join-Path $records 'runtime-mode.json'
+    Write-Fixture $modeFile '{"schema":1,"executionMode":"Lightweight"}'
+    $olderStandard = (Http '/api/run?id=20261203-010000-a1b2c3').Json
+    Check ($olderStandard.directory -eq $evidence.directory -and $null -ne $olderStandard.result -and $olderStandard.storage.mode -eq 'LocalDirectory') '默认 Lightweight 时，仍从标准根目录读取旧标准运行'
+    $lightweightId = '20261203-010004-a1b2c7'
+    Write-Fixture (Join-Path $records "$lightweightId.json") (@{runId=$lightweightId;status='Completed';evidence="lightweight/runs/$lightweightId"} | ConvertTo-Json)
+    $lightweightRun = Join-Path $data "lightweight/runs/$lightweightId"
+    Write-Fixture (Join-Path $lightweightRun 'Result.json') '{"summary":{"pass":1}}'
+    Write-Fixture $modeFile '{"schema":1,"executionMode":"Standard"}'
+    $olderLightweight = (Http "/api/run?id=$lightweightId").Json
+    Check ($olderLightweight.directory -eq [IO.Path]::GetFullPath($lightweightRun) -and $null -ne $olderLightweight.result -and $olderLightweight.storage.mode -eq 'Lightweight') '默认 Standard 时，仍从轻量根目录读取旧轻量运行'
     $null = Http '/api/run?id=..%2Fescape' GET $null 400
     $null = Http '/api/run?id=20261203-010002-a1b2c5' GET $null 400
     Check $true '恶意摘要 evidence 路径被拒绝'

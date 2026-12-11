@@ -50,8 +50,21 @@ namespace RimWorldAutoTestHarness.Controller.RuntimeAgent
         [DllImport("kernel32.dll", ExactSpelling = true)]
         private static extern bool CloseHandle(IntPtr handle);
 
-        public bool IsConnected => pipe != null && pipe.IsConnected &&
-            PeekNamedPipe(pipe.SafePipeHandle, IntPtr.Zero, 0, IntPtr.Zero, out _, IntPtr.Zero);
+        public bool IsConnected
+        {
+            get
+            {
+                NamedPipeClientStream stream = Volatile.Read(ref pipe);
+                if (stream == null) return false;
+                try
+                {
+                    return stream.IsConnected &&
+                        PeekNamedPipe(stream.SafePipeHandle, IntPtr.Zero, 0, IntPtr.Zero, out _, IntPtr.Zero);
+                }
+                catch (ObjectDisposedException) { return false; }
+                catch (InvalidOperationException) { return false; }
+            }
+        }
 
         public async Task ConnectAsync(string pipeName, CancellationToken cancellationToken)
         {
@@ -122,7 +135,9 @@ namespace RimWorldAutoTestHarness.Controller.RuntimeAgent
             int timeoutSeconds,
             CancellationToken cancellationToken)
         {
-            if (pipe == null)
+            // 将字段捕获到局部变量，避免超时回调并发 Disconnect() 置空字段引发 NullReferenceException。
+            NamedPipeClientStream stream = Volatile.Read(ref pipe);
+            if (stream == null)
             {
                 throw new InvalidOperationException("Runtime Agent transport is not connected.");
             }
@@ -137,11 +152,11 @@ namespace RimWorldAutoTestHarness.Controller.RuntimeAgent
                 try
                 {
                     byte[] length = BitConverter.GetBytes(payload.Length);
-                    await pipe.WriteAsync(length, 0, 4, deadline.Token).ConfigureAwait(false);
-                    await pipe.WriteAsync(payload, 0, payload.Length, deadline.Token).ConfigureAwait(false);
-                    await pipe.FlushAsync(deadline.Token).ConfigureAwait(false);
+                    await stream.WriteAsync(length, 0, 4, deadline.Token).ConfigureAwait(false);
+                    await stream.WriteAsync(payload, 0, payload.Length, deadline.Token).ConfigureAwait(false);
+                    await stream.FlushAsync(deadline.Token).ConfigureAwait(false);
                     byte[] lengthBuffer = new byte[4];
-                    await ReadExactAsync(pipe, lengthBuffer, 0, 4, deadline.Token).ConfigureAwait(false);
+                    await ReadExactAsync(stream, lengthBuffer, 0, 4, deadline.Token).ConfigureAwait(false);
                     int responseLength = BitConverter.ToInt32(lengthBuffer, 0);
                     if (responseLength <= 0 || responseLength > (16 << 20))
                     {
@@ -149,7 +164,7 @@ namespace RimWorldAutoTestHarness.Controller.RuntimeAgent
                     }
 
                     byte[] response = new byte[responseLength];
-                    await ReadExactAsync(pipe, response, 0, responseLength, deadline.Token).ConfigureAwait(false);
+                    await ReadExactAsync(stream, response, 0, responseLength, deadline.Token).ConfigureAwait(false);
                     return Encoding.UTF8.GetString(response);
                 }
                 catch
@@ -163,17 +178,16 @@ namespace RimWorldAutoTestHarness.Controller.RuntimeAgent
 
         public void Disconnect()
         {
-            if (pipe != null)
+            NamedPipeClientStream stream = Interlocked.Exchange(ref pipe, null);
+            if (stream != null)
             {
                 try
                 {
-                    pipe.Dispose();
+                    stream.Dispose();
                 }
                 catch (Exception)
                 {
                 }
-
-                pipe = null;
             }
         }
 

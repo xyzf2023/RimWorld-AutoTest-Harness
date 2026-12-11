@@ -8,12 +8,14 @@ $global:LASTEXITCODE = 0
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $OutputEncoding = [Text.UTF8Encoding]::new($false)
 $launchStages = $null
+$runPin = $null
 $effectiveExecutionMode = ''
 try {
     . (Join-Path $PSScriptRoot 'PoolLaunchInputs.ps1')
     $effectiveExecutionMode = Resolve-HarnessExecutionMode -RequestedMode $ExecutionMode
     $runDirectory = Join-Path (Get-HarnessModeRunsRoot -ExecutionMode $effectiveExecutionMode) $RunId
     Assert-PoolInputDirectory $runDirectory
+    if ($effectiveExecutionMode -eq 'Lightweight') { $runPin = Open-LightweightRunPin $runDirectory }
     $guard = [IO.File]::Open((Join-Path $runDirectory 'PoolWorker.claim'),'CreateNew','Write','None')
     $guard.Dispose()
     $launchStages = New-HarnessLaunchStages $runDirectory $RunId
@@ -51,4 +53,7 @@ catch {
     if ($online -and $launchStages) { Write-HarnessLaunchFailure $launchStages 'POOL_WORKER_FAILED' $cause }
     [Console]::Error.WriteLine($cause)
     exit 2
+}
+finally {
+    if ($runPin) { $runPin.Dispose() }
 }

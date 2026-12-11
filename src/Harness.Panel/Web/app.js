@@ -5,7 +5,7 @@ const $ = (id) => document.getElementById(id);
 const state = {
   token: "", session: {}, environment: null, profiles: [], profile: null,
   mods: [], originalMods: [], files: new Map(), originalFiles: new Map(), probeFile: "", dirty: false,
-  jobs: new Map(), logs: new Map(), selectedJob: "", pollTimer: null, polling: false,
+  jobs: new Map(), logs: new Map(), inFlightPolls: new Map(), selectedJob: "", pollTimer: null, polling: false,
   toolJobs: new Map(), toolVersions: new Map(), validationTimer: null, validationPending: false,
   runs: [], runCache: new Map(), savePerfRunIds: new Set(), evidence: null, command: "", templates: [], builderDoc: null, presence: null, serverStopped: false,
   spPlayer: null, spMods: [], spModsExpanded: false, spJobId: "", spCurrentReport: null, spCurrentRunId: "", spCompareReport: null, spCompareRunId: "", modNameMap: new Map(), lang: "zh"
@@ -32,15 +32,16 @@ const enDict = {
   "高级：环境原始 JSON 详情": "Advanced: Raw Environment JSON", "运行保护说明": "Isolation Safeguards",
   "不影响日常游玩的游戏和存档。": "Your Steam install and personal saves are never modified.",
   "独立数据目录": "Isolated Data Directory", "所有测试副本、临时文件和运行证据都写入绑定的专用目录，不会改动 Steam 原目录。": "All copies, temp files, and evidence stay inside your bound data folder.",
-  "共享三个隔离槽位": "Shared Isolated Slots", "同步 1 号槽位后即可开始测试；每轮结束后自动保存证据并核验复位。": "Sync Slot 1 to start; evidence is saved and slots reset automatically.",
-  "异常槽位安全保护": "Quarantine Protection", "隔离状态的槽位会保留现场，核实 Run ID 并二次确认后可强制释放。": "Quarantined slots preserve evidence and require explicit confirmation to release.",
+  "可配置隔离槽位池": "Configurable Isolated Slots", "默认 1 号槽位，按需可扩展至 1–16 个槽位；每轮结束后自动保存证据并核验复位。": "Starts with Slot 1 and scales up to 1–16 slots; evidence is saved and slots reset automatically.",
+  "异常槽位安全保护": "Stale Slot Protection", "异常中断的槽位可按策略手动复位（Manual）或在旧进程已退出时自动自愈（AutoRecover）；存活进程绝不擅自强杀，仅在确认后可执行强制复位。": "Stale slots follow Manual reset or AutoRecover (when the old process is dead); live processes are never killed without explicit Force Reset.",
   "游戏测试池（槽位管理）": "Game Pool (Slot Management)", "刷新槽位": "Refresh Slots",
   "槽位数量上限（1–16）": "Max Slots (1–16)", "并发运行上限（1–槽位上限）": "Max Concurrency (1–Slots)",
+  "异常中断槽位恢复": "Stale Slot Recovery", "手动复位（Manual）": "Manual Reset (Manual)", "自动自愈（AutoRecover）": "Auto Recover (AutoRecover)",
   "保存配置": "Save Pool Config", "高级：池状态与本地恢复记录": "Advanced: Raw Pool Status & Recovery",
   "数据目录就绪": "Storage Ready", "数据目录未就绪": "Storage Not Ready", "已核对当前存储状态": "Storage verified",
   "可用": "Ready", "未初始化": "Uninitialized", "运行中": "Active", "已租用": "Leased", "占用中": "Busy",
   "已完成": "Completed", "失败": "Failed", "已隔离": "Quarantined", "不可用": "Unavailable", "缺失": "Missing",
-  "同步基线": "Sync Baseline", "核验复位": "Verify & Reset", "强制释放": "Force Release", "查看实时进度 →": "Live Progress →",
+  "同步基线": "Sync Baseline", "核验复位": "Verify & Reset", "强制复位": "Force Reset", "查看实时进度 →": "Live Progress →",
   "选择配置并管理要加载的 MOD；探针策略与依赖声明位于下方高级设置。": "Pick a profile and manage active mods; probes & prerequisites are under Advanced.",
   "选择配置（Profile）": "Select Profile", "打开配置": "Open", "新建 Profile": "New Profile", "复制当前 Profile": "Duplicate",
   "用于运行参数": "Use in Runs", "高级：指定外部 Profile 目录": "Advanced: External Profile Directory", "打开外部目录": "Open External",
@@ -134,7 +135,7 @@ function initLanguage() {
 const pageNames = { environment: "环境与存储", profiles: "配置与 MOD", runs: "运行与证据", plans: "XML 计划工作台", saveperf: "存档性能检测" };
 const statusNames = {
   Ready: "可用", Uninitialized: "未初始化", Active: "运行中", Leased: "已租用", Running: "运行中", Busy: "占用中",
-  Completed: "已完成", Failed: "失败", CancelRequested: "已请求取消", FinishedAfterCancelRequest: "取消请求后已结束", MonitorFailed: "监视失败",
+  Completed: "已完成", Failed: "失败", Blocked: "已阻塞", AwaitingSummary: "等待运行摘要", CancelRequested: "已请求取消", FinishedAfterCancelRequest: "取消请求后已结束", MonitorFailed: "监视失败",
   Quarantined: "已隔离", Unavailable: "不可用", Missing: "缺失", SyncPending: "等待同步",
   queued: "等待中", starting: "启动中", running: "运行中", completed: "已完成", succeeded: "已完成",
   failed: "失败", cancelled: "已取消", canceled: "已取消", cancelling: "正在取消", canceling: "正在取消",
@@ -171,11 +172,11 @@ function badge(element, text, tone = "neutral") {
   element.className = `tag ${tone}`;
 }
 function isTerminal(job) {
-  return job.exitCode != null || ["completed", "succeeded", "failed", "cancelled", "canceled", "exited", "finishedaftercancelrequest", "monitorfailed"].includes(String(job.status).toLowerCase());
+  return job.exitCode != null || ["completed", "succeeded", "failed", "blocked", "cancelled", "canceled", "exited", "finishedaftercancelrequest", "monitorfailed"].includes(String(job.status).toLowerCase());
 }
 function jobTone(job) {
   const status = String(job.status || "").toLowerCase();
-  if (status === "failed" || (job.exitCode != null && job.exitCode !== 0)) return "danger";
+  if (status === "failed" || status === "blocked" || (job.exitCode != null && job.exitCode !== 0)) return "danger";
   if (status.includes("cancel")) return "warning";
   return isTerminal(job) ? "" : "neutral";
 }
@@ -264,11 +265,10 @@ async function refreshEnvironment() {
   const pool = result.pool || {};
   const runtimeMode = result.runtimeMode || storage.runtimeMode || { executionMode: "Standard" };
   const isLightweight = runtimeMode.executionMode === "Lightweight";
-  const root = storage.dataRoot || "尚未配置";
+  const root = storage.boundDataRoot || storage.dataRoot || "尚未配置";
   $("metric-data-root").textContent = root;
   if ($("execution-mode")) $("execution-mode").value = isLightweight ? "Lightweight" : "Standard";
-  if (storage.dataRoot && !value("data-root")) $("data-root").value = storage.dataRoot;
-  else if (storage.dataRoot) $("data-root").value = storage.dataRoot;
+  if (storage.boundDataRoot || storage.dataRoot) $("data-root").value = root;
   if (!value("rimworld-path")) $("rimworld-path").value = result.rimWorldPath || storage.rimWorldPath || state.session.rimWorldPath || "";
   const online = storage.online === true;
   badge($("storage-badge"), isLightweight ? (online ? "轻量直连就绪" : "轻量目录不可用") : (online ? "数据目录就绪" : "数据目录未就绪"), online ? "" : "warning");
@@ -326,7 +326,7 @@ function renderOnboardingWizard(env) {
     $(noteId).textContent = ok ? okText : todoText;
   };
   mark("wizard-step-game", "wizard-game-note", gameOk, `已识别 RimWorld ${storage.rimWorldVersion}`, "点击下方「自动探测」，或手动填写 Steam 游戏目录");
-  mark("wizard-step-storage", "wizard-storage-note", storageOk, isLightweight ? `轻量默认目录已就绪（${storage.dataRoot}）` : `已绑定 ${storage.dataRoot}`, "输入任意空目录后点击「绑定目录」");
+  mark("wizard-step-storage", "wizard-storage-note", storageOk, `已绑定 ${storage.boundDataRoot || storage.dataRoot}`, storage.reason || "输入专用空目录后点击「绑定目录」");
   mark("wizard-step-slot", "wizard-slot-note", slotOk, isLightweight ? "轻量模式直连主盘，无需同步槽位" : "已有可用槽位，可直接开始测试", "在下方槽位 01 点击「同步基线」");
   const readyAll = gameOk && storageOk && slotOk;
   $("wizard-summary").textContent = tr(readyAll ? "环境已就绪，点击右侧按钮即可运行首次自测。" : "请先完成下方标注的步骤。");
@@ -372,7 +372,6 @@ async function applyExecutionMode() {
   const payload = { kind: "configure-mode", mode };
   if (rimWorldPath) payload.rimWorldPath = rimWorldPath;
   await startCommand(payload, { silentPage: true });
-  setTimeout(() => { refreshEnvironment().catch(() => { }); }, 800);
 }
 async function autoSetupSlotFromGamePath() {
   if (!value("rimworld-path")) await detectRimWorld();
@@ -415,6 +414,7 @@ function renderPool(pool) {
   $("pool-slot-count").value = String(capacity);
   $("pool-max-concurrency").value = String(concurrency);
   $("pool-max-concurrency").max = String(capacity);
+  if ($("pool-stale-recovery")) $("pool-stale-recovery").value = pool.StaleSlotRecovery === "AutoRecover" ? "AutoRecover" : "Manual";
   $("pool-config-save").disabled = pool.StorageStatus === "Unavailable";
   $("pool-root").textContent = pool.Root || "池路径不可用";
   $("pool-details").textContent = json(pool);
@@ -459,13 +459,13 @@ function renderPool(pool) {
       actions.append(button);
     }
     if (slot.RunId && !["Ready", "Uninitialized"].includes(slot.Status)) {
-      const forceBtn = node("button", "button subtle danger-text small", "强制释放");
+      const forceBtn = node("button", "button subtle danger-text small", "强制复位");
       forceBtn.type = "button";
       forceBtn.disabled = pool.StorageStatus === "Unavailable";
       forceBtn.addEventListener("click", () => void busy(forceBtn, async () => {
-        const auth = await askText(`强制释放槽位 0${index + 1}`, `请确认已核实 Run ID (${slot.RunId}) 并输入你的授权说明`, `确认强制释放槽位0${index + 1}的${slot.RunId}`);
-        if (!auth) return;
-        await startCommand({ kind: "pool", action: "ForceRelease", slotNumber: index + 1, runId: slot.RunId, userAuthorization: auth });
+        const label = slot.RunId ? `（运行 ${slot.RunId}）` : "";
+        if (!window.confirm(`确认强制复位槽位 ${slotLabel}${label}？若存在关联游戏进程将被直接终止。`)) return;
+        await startCommand({ kind: "pool", action: "Reset", slotNumber: index + 1, rimWorldPath: value("rimworld-path"), force: true, expectedRunId: slot.RunId });
       }));
       actions.append(forceBtn);
     }
@@ -718,7 +718,8 @@ async function startCommand(request, tool = null) {
   if (!id) throw new Error("启动接口未返回作业编号。");
   state.jobs.set(id, { ...result, id, startedAt: new Date().toISOString(), kind: request.kind, command: result.command || preview.command, status: result.status || "running" });
   if (!tool?.inline || !state.selectedJob) state.selectedJob = id;
-  if (tool) state.toolJobs.set(id, tool);
+  // 仅工作台工具任务（具备 kind 字段）注册到 toolJobs，避免 silentPage 等选项误触发工作台结果区渲染。
+  if (tool && tool.kind) state.toolJobs.set(id, tool);
   renderJobSelector();
   if (!tool) location.hash = "runs";
   if (!tool?.inline) notify(`作业已启动：${id}`, "");
@@ -837,46 +838,67 @@ async function refreshJobs() {
   schedulePoll();
 }
 async function pollJob(id) {
-  const log = state.logs.get(id) || { after: 0, lines: [] };
-  const prior = state.jobs.get(id);
-  let result;
-  // 有界追完分页，避免命令恰好退出时遗漏最后一页日志。
-  for (let page = 0; page < 5; page++) {
-    result = await api(`/api/job?id=${encodeURIComponent(id)}&after=${log.after}`);
-    const incoming = asArray(result.lines);
-    const lastSequence = log.after;
-    for (const line of incoming) if (line.sequence > lastSequence) log.lines.push(line);
-    log.after = Math.max(log.after, result.nextSequence || 0, ...incoming.map((line) => line.sequence || 0));
-    if (incoming.length < 1000 || log.after === lastSequence) break;
-  }
-  let characters = log.lines.reduce((count, line) => count + line.text.length, 0);
-  while (log.lines.length > 4096 || characters > 1024 * 1024) characters -= log.lines.shift().text.length;
-  state.logs.set(id, log);
-  state.jobs.set(id, { ...prior, ...result, id });
-  renderJobSelector();
-  if (isTerminal(result) && state.toolJobs.has(id)) {
-    const tool = state.toolJobs.get(id);
-    finishToolJob(id, result, tool);
-    state.toolJobs.delete(id);
-    if (tool.kind === "validate" && state.validationPending) scheduleValidation();
-  }
-  if (isTerminal(result) && prior && !isTerminal(prior) && !["find-step", "validate"].includes(prior.kind)) {
-    void Promise.allSettled([refreshEnvironment(), refreshRuns()]).then(async (updates) => {
-      const errors = updates.filter((update) => update.status === "rejected").map((update) => errorMessage(update.reason));
-      if (errors.length) notify("作业已结束，刷新状态时遇到问题：" + errors.join("；"), "warning");
-      if (id === state.spJobId && result.exitCode === 0) {
-        const latestRun = state.runs.find((r) => state.savePerfRunIds.has(runId(r)));
-        if (latestRun) {
-          $("sp-history-select").value = runId(latestRun);
-          try { await loadSavePerfReport(); } catch { }
+  if (state.inFlightPolls.has(id)) return state.inFlightPolls.get(id);
+  const task = (async () => {
+    const log = state.logs.get(id) || { after: 0, lines: [] };
+    state.logs.set(id, log);
+    const prior = state.jobs.get(id);
+    let result;
+    // 有界追完分页，避免命令恰好退出时遗漏最后一页日志。
+    for (let page = 0; page < 5; page++) {
+      result = await api(`/api/job?id=${encodeURIComponent(id)}&after=${log.after}`);
+      if (result.logGeneration && result.logGeneration !== log.generation) {
+        const restart = log.after > 0;
+        log.generation = result.logGeneration;
+        if (restart) {
+          log.after = 0;
+          log.lines = [];
+          result.hasMoreLogs = true;
+          continue;
         }
       }
-    });
-  }
+      const incoming = asArray(result.lines);
+      const lastSequence = log.after;
+      for (const line of incoming) {
+        if (line.sequence <= log.after) continue;
+        log.lines.push(line);
+        log.after = line.sequence;
+      }
+      if (!(result.hasMoreLogs ?? incoming.length === 1000) || log.after === lastSequence) break;
+    }
+    let characters = log.lines.reduce((count, line) => count + line.text.length, 0);
+    while (log.lines.length > 4096 || characters > 1024 * 1024) characters -= log.lines.shift().text.length;
+    state.jobs.set(id, { ...prior, ...result, id });
+    renderJobSelector();
+    if (isTerminal(result) && state.toolJobs.has(id)) {
+      const tool = state.toolJobs.get(id);
+      finishToolJob(id, result, tool);
+      state.toolJobs.delete(id);
+      if (tool.kind === "validate" && state.validationPending) scheduleValidation();
+    }
+    if (isTerminal(result) && prior && !isTerminal(prior) && !["find-step", "validate"].includes(prior.kind)) {
+      void Promise.allSettled([refreshEnvironment(), refreshRuns()]).then(async (updates) => {
+        const errors = updates.filter((update) => update.status === "rejected").map((update) => errorMessage(update.reason));
+        if (errors.length) notify("作业已结束，刷新状态时遇到问题：" + errors.join("；"), "warning");
+        if (id === state.spJobId && result.status === "Completed" && result.exitCode === 0) {
+          const completedRunId = result.runId || result.runDirectory?.split(/[\\/]/).pop();
+          if (state.savePerfRunIds.has(completedRunId)) {
+            $("sp-history-select").value = completedRunId;
+            try { await loadSavePerfReport(); } catch { }
+          }
+        }
+      });
+    }
+  })().finally(() => { state.inFlightPolls.delete(id); });
+  state.inFlightPolls.set(id, task);
+  return task;
+}
+function shouldPollJob(job) {
+  return !isTerminal(job) || job.hasMoreLogs === true;
 }
 function schedulePoll() {
   clearTimeout(state.pollTimer);
-  const active = [...state.jobs.values()].some((job) => !isTerminal(job));
+  const active = [...state.jobs.values()].some(shouldPollJob);
   if (!active && !state.toolJobs.size) return;
   state.pollTimer = setTimeout(() => void pollActiveJobs(), document.hidden ? 4000 : 1200);
 }
@@ -884,7 +906,7 @@ async function pollActiveJobs() {
   if (state.polling) return;
   state.polling = true;
   try {
-    const ids = [...state.jobs.keys()].filter((id) => !isTerminal(state.jobs.get(id)) || state.toolJobs.has(id));
+    const ids = [...state.jobs.keys()].filter((id) => shouldPollJob(state.jobs.get(id)) || state.toolJobs.has(id));
     const results = await Promise.allSettled(ids.map(pollJob));
     const failed = results.find((result) => result.status === "rejected");
     if (failed) {
@@ -1345,11 +1367,46 @@ function initTheme() {
 // ===================== 专属「存档性能检测」页面逻辑 =====================
 function renderSavePerfPreflight(env) {
   const storage = env?.storage || {};
+  const runtimeMode = storage.runtimeMode || {};
+  const isLightweight = runtimeMode.executionMode === "Lightweight";
   const slots = asArray(env?.pool?.Slots);
   const ready = slots.some((s) => s.Status === "Ready");
   const activeSlot = slots.find((s) => ["Active", "Leased", "Running"].includes(s.Status));
   const online = storage.online === true;
   const warn = $("sp-preflight-warning");
+  if (isLightweight) {
+    if (!online) {
+      badge($("sp-ready-badge"), "测试已暂停", "warning");
+      warn.hidden = false;
+      warn.className = "notice warning";
+      warn.textContent = storage.reason || "请先确认已绑定的测试盘在线。";
+    } else if (runtimeMode.lightweightActive) {
+      badge($("sp-ready-badge"), `轻量模式运行中（${runtimeMode.lightweightActiveRunId || "后台任务"}）`, "neutral");
+      warn.hidden = false;
+      warn.className = "notice info";
+      warn.replaceChildren(
+        document.createTextNode(`轻量直连任务（${runtimeMode.lightweightActiveRunId || "未知轮次"}）正在运行，请等待完成后再启动新检测。`)
+      );
+    } else if (storage.rimWorldVersion) {
+      badge($("sp-ready-badge"), "轻量直连已就绪", "");
+      warn.hidden = true;
+    } else {
+      badge($("sp-ready-badge"), "请先配置游戏目录", "warning");
+      warn.hidden = false;
+      warn.className = "notice warning";
+      warn.replaceChildren(
+        document.createTextNode("轻量直连模式尚未检测到有效游戏目录，请先在「01 环境与存储」确认 RimWorld 安装目录。 "),
+        (() => {
+          const btn = node("button", "text-button", "前往环境与存储 →");
+          btn.type = "button";
+          btn.addEventListener("click", () => { location.hash = "environment"; });
+          return btn;
+        })()
+      );
+    }
+    $("sp-start").disabled = false;
+    return;
+  }
   if (activeSlot) {
     badge($("sp-ready-badge"), `槽位运行中（${activeSlot.RunId || "后台任务"}）`, "neutral");
     warn.hidden = false;
@@ -1730,9 +1787,10 @@ function setupEvents() {
   bind("pool-config-form", "submit", async () => {
     const slotCount = Number(value("pool-slot-count"));
     const maxConcurrency = Number(value("pool-max-concurrency"));
+    const staleSlotRecovery = $("pool-stale-recovery") ? value("pool-stale-recovery") : "Manual";
     if (!Number.isInteger(slotCount) || slotCount < 1 || slotCount > 16) throw new Error("槽位上限必须为 1 至 16 的整数。");
     if (!Number.isInteger(maxConcurrency) || maxConcurrency < 1 || maxConcurrency > slotCount) throw new Error(`并发上限必须为 1 至 ${slotCount} 的整数。`);
-    await startCommand({ kind: "pool", action: "Configure", slotCount, maxConcurrency });
+    await startCommand({ kind: "pool", action: "Configure", slotCount, maxConcurrency, staleSlotRecovery });
   });
   bind("inspect-source", "click", () => startCommand({ kind: "pool", action: "InspectSource", rimWorldPath: value("rimworld-path") }));
   bind("profile-open-form", "submit", async () => { if (profileCanChange()) await openProfile(value("profile-path") || value("profile-select")); });

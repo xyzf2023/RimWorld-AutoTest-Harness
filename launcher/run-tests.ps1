@@ -58,13 +58,14 @@ $ProfilePath = $profileSelection.Path
 $profileRoot = $profileSelection.Root
 if ($AllowLinkedModSource -and $ModSource.Count -gt 0) {
     $ModSource = @(foreach ($source in $ModSource) { Resolve-PoolModSourcePath $source -AllowLinked })
+    $PSBoundParameters['ModSource'] = $ModSource
 }
 if ($PSBoundParameters.ContainsKey('ProfilePath')) { $PSBoundParameters['ProfilePath'] = $ProfilePath }
 $profileSave = $PSBoundParameters.ContainsKey('SavePath')
 if ($DeepSaveProfile -and !$profileSave) { throw '-DeepSaveProfile requires -SavePath.' }
-if ($profileSave -and (!$SavePath -or !$Offline -or $LaunchMode -ne 'NoWindow' -or $NoAutoExit -or $All -or
+if ($profileSave -and (!$SavePath -or !$Offline -or $LaunchMode -notin @('NoWindow', 'Foreground') -or $NoAutoExit -or $All -or
     $Case -ne 'Harness.SelfTest.Basic' -or $EnvironmentProfile -ne 'FullVanilla' -or $PresetFile)) {
-    throw 'Save profiling requires a .rws path, -Offline, -LaunchMode NoWindow and the default bootstrap case.'
+    throw 'Save profiling requires a .rws path, -Offline, -LaunchMode NoWindow or Foreground, and the default bootstrap case.'
 }
 if ($MyInvocation.PSCommandPath -ne (Join-Path $PSScriptRoot 'lib/PoolLaunchWorker.ps1')) {
     $workerExit = Invoke-PoolWorker -Parameters $PSBoundParameters -RepoRoot $repoRoot
@@ -980,7 +981,7 @@ $stageId = ''
 if ($BuildStageId) {
     if ($BuildHarness -or $NoDeploy) { throw '-BuildStageId conflicts with -BuildHarness or -NoDeploy.' }
     $stageId = $BuildStageId
-    $artifactRoot = Get-HarnessBuildStagePath $stageId
+    $artifactRoot = Get-HarnessBuildStagePath $stageId -ExecutionMode $effectiveExecutionMode
 }
 if ($BuildHarness) {
     if ($NoDeploy) { throw '-BuildHarness and -NoDeploy select different Harness sources.' }
@@ -996,7 +997,7 @@ if ($BuildHarness) {
         $env:RATH_EXECUTION_MODE = $effectiveExecutionMode
         & (Join-Path $repoRoot 'build.bat') '--no-pause'
         if ($LASTEXITCODE -ne 0) { throw "Harness build failed with exit code $LASTEXITCODE." }
-        $artifactRoot = Get-HarnessBuildStagePath $stageId
+        $artifactRoot = Get-HarnessBuildStagePath $stageId -ExecutionMode $effectiveExecutionMode
     }
     finally { $env:RATH_BUILD_STAGE_ID = $previousStage; $env:RIMWORLD_DIR = $previousGame; $env:RATH_BUILD_SCOPE = $previousScope; $env:RATH_EXECUTION_MODE = $previousExecMode }
 }
@@ -1259,6 +1260,9 @@ try {
         $hiddenUiSupervisorFinalEvidencePath = Join-Path $runDirectory 'HiddenUiDesktopSupervisorFinal.json'
         $helperArguments += @('--final-out-base64', (ConvertTo-Base64Utf8 $hiddenUiSupervisorFinalEvidencePath),
             '--desktop-name-base64', (ConvertTo-Base64Utf8 $hiddenUiDesktopName))
+    } elseif ($effectiveLaunchMode -eq 'Foreground') {
+        # 显式选择 Foreground 前台观察模式时，正常激活游戏窗口而不是藏在底层。
+        $helperArguments += '--activate'
     }
     # 仅辅助进程及其游戏子进程继承离线设置；当前 PowerShell 和玩家进程的环境保持独立。
     $info = [Diagnostics.ProcessStartInfo]::new($NonActivatingLauncherExe, ($helperArguments -join ' '))
@@ -1278,7 +1282,9 @@ try {
         if ([IO.File]::Exists($cancelFile)) { throw '[Cancelled] Request cancelled before process creation.' }
         $remainingWait = [int][Math]::Max(0,$PoolWaitSeconds - [Math]::Floor($poolWait.Elapsed.TotalSeconds))
         $launchStages.pending = 'launchAdmission'
-        if (-not $isLightweight) {
+        if ($isLightweight) {
+            Assert-HarnessModeStorageOnline $storage
+        } else {
             Assert-PoolLaunchAllowed -Lease $lease -TimeoutSeconds $remainingWait -CancelFile $cancelFile
         }
         Assert-PoolRequesterAlive $runDirectory
@@ -1303,11 +1309,12 @@ try {
     if ($null -eq $hiddenUiLaunchEvidence) {
         throw "NonActivatingProcessLauncher did not write launch evidence: $hiddenUiLaunchEvidencePath"
     }
+    $expectedShowCommand = if ($effectiveLaunchMode -eq 'Foreground') { 'SW_SHOWNORMAL' } else { 'SW_SHOWNOACTIVATE' }
     if ([string]$hiddenUiLaunchEvidence.schemaKind -ne 'HarnessNonActivatingProcessLaunch' -or
         [int]$hiddenUiLaunchEvidence.version -ne 1 -or
         [int]$hiddenUiLaunchEvidence.pid -le 0 -or
         [string]$hiddenUiLaunchEvidence.startupInfoFlags -ne 'STARTF_USESHOWWINDOW|STARTF_USESTDHANDLES' -or
-        [string]$hiddenUiLaunchEvidence.startupShowCommand -ne 'SW_SHOWNOACTIVATE' -or
+        [string]$hiddenUiLaunchEvidence.startupShowCommand -ne $expectedShowCommand -or
         $hiddenUiLaunchEvidence.helperPid -ne $supervisorProc.Id -or
         $hiddenUiLaunchEvidence.isolatedDesktop -ne $isHiddenUi -or
         [string]$hiddenUiLaunchEvidence.desktopName -ne $hiddenUiDesktopName) {
@@ -1514,8 +1521,9 @@ while ($true) {
     }
 
     if ($null -ne $process -and -not $process.HasExited) {
-        if ($process.WaitForExit(500)) { break }
-    } else { break }
+        # 进程在等待窗口内退出时进入下一轮，确保先核对 RunComplete.json 再执行 PROCESS_EXITED 归因。
+        if ($process.WaitForExit(500)) { continue }
+    } else { continue }
 }
 }
 catch {
@@ -1570,7 +1578,7 @@ if ($profileSave) {
             $launchStages.pending = 'savePerformance'
             $controller = Join-Path $runTools 'controller\RimWorldAutoTestHarness.Controller.exe'
             Write-Host '[Harness Launcher] Loading the save and sampling Paused, 1x and 3x.'
-            $savePerfReport = Invoke-HarnessSavePerformance $runDirectory $controller $profileConfigSha256 -Deep:$DeepSaveProfile
+            $savePerfReport = Invoke-HarnessSavePerformance $runDirectory $controller $profileConfigSha256 -ExecutionMode $effectiveExecutionMode -LaunchMode $effectiveLaunchMode -Deep:$DeepSaveProfile
         }
     } catch {
         $savePerfError = $_.Exception.Message
@@ -1678,6 +1686,12 @@ finally {
             try {
                 Complete-LightweightLease -Lease $lease
                 $launchStages.report.poolReset = @{status='skipped'; mode='Lightweight'}
+            } catch {
+                $launchStages.report.poolReset = @{status='failed'; mode='Lightweight'; cause=$_.Exception.Message}
+                $launchStages.pending = 'poolReset'
+                Assert-HarnessModeStorageOnline $storage
+                Write-HarnessLaunchFailure $launchStages 'POOL_RESET_FAILED' $_.Exception.Message
+                throw
             } finally {
                 Assert-HarnessModeStorageOnline $storage
                 Write-HarnessStageDocument $launchStages.path $launchStages.report

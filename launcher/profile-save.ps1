@@ -6,8 +6,10 @@ param(
     [string]$WorkshopPath = '',
     [string[]]$ModSource = @(),
     [bool]$AllowLinkedModSource = $true,
-    [ValidateSet('NoWindow','Foreground')]
+    [ValidateSet('NoWindow', 'Foreground')]
     [string]$LaunchMode = 'NoWindow',
+    [ValidateSet('','Standard','Lightweight')]
+    [string]$ExecutionMode = '',
     [switch]$BuildHarness,
     [switch]$Deep
 )
@@ -17,7 +19,8 @@ $global:LASTEXITCODE = 0
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $OutputEncoding = [Text.UTF8Encoding]::new($false)
 . (Join-Path $PSScriptRoot 'lib/PoolLaunchInputs.ps1')
-$null = Get-HarnessModeRunsRoot -ReadOnly
+$effectiveExecutionMode = Resolve-HarnessExecutionMode -RequestedMode $ExecutionMode
+$null = Get-HarnessModeRunsRoot -ExecutionMode $effectiveExecutionMode -ReadOnly
 $ProfilePath = Resolve-LauncherProfileFileSystemPath $ProfilePath
 if (-not $SavePath) {
     $saves = Join-Path $ProfilePath 'Saves'
@@ -32,6 +35,6 @@ Assert-LauncherProfileFile $SavePath -Required
 
 & (Join-Path $PSScriptRoot 'run-tests.ps1') -RimWorldPath $RimWorldPath -ProfilePath $ProfilePath -SavePath $SavePath `
     -WorkshopPath $WorkshopPath -ModSource $ModSource -AllowLinkedModSource:$AllowLinkedModSource -BuildHarness:$BuildHarness -DeepSaveProfile:$Deep `
-    -LaunchMode $LaunchMode -Offline -StartupTimeoutSeconds 300
+    -ExecutionMode $effectiveExecutionMode -LaunchMode $LaunchMode -Offline -StartupTimeoutSeconds 300
 $code = Get-Variable -Name LASTEXITCODE -ErrorAction SilentlyContinue
 exit $(if ($null -ne $code -and $null -ne $code.Value) { [int]$code.Value } else { 0 })

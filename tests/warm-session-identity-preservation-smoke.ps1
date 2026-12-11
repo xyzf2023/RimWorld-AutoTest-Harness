@@ -120,6 +120,7 @@ else { Fail 'existing one-second process identity threshold remains unchanged' '
     }
     function Get-CurrentFingerprint { 'fixture' }
     function Stop-ManagedProcessGraceful { throw 'Unexpected graceful shutdown' }
+    $effectiveExecutionMode = 'Standard'
     function Test-Mode([string]$Mode) { Test-SessionReusable $session 'game' 'test' 'LeanLocal' @() $Mode }
     try {
         [IO.File]::WriteAllText($tokenPath,'fixture')
@@ -199,29 +200,29 @@ else { Fail 'existing one-second process identity threshold remains unchanged' '
         [IO.File]::WriteAllText($presetPath, '{"fixture":1}')
         [IO.File]::WriteAllText($dependencyPath, 'fixture scenario')
         $selection = Resolve-LauncherStartEnvironment 'Preset' 'LeanLocal' '' $false $presetPath
-        $input = Read-LauncherStartPreset $selection.PresetPath
+        $presetInput = Read-LauncherStartPreset $selection.PresetPath
         $livePresetReport = [pscustomobject]@{
             completed=$true; succeeded=$true; environmentProfile='Preset'; runId='owned-run'
-            presetFile='StartPreset.json'; presetSha256=$input.Sha256; generationId='first-generation'
+            presetFile='StartPreset.json'; presetSha256=$presetInput.Sha256; generationId='first-generation'
             dependencies=@([pscustomobject]@{path=$dependencyPath; sha256=(Get-FileSha256 $dependencyPath)})
         }
         [IO.File]::WriteAllText($reportPath, ($livePresetReport | ConvertTo-Json -Depth 8))
-        $loaded = Read-LoadedStartPreset $runDir $input.Sha256
+        $loaded = Read-LoadedStartPreset $runDir $presetInput.Sha256
         $session.environmentProfile = 'Preset'
         $session.launchMode = 'NoWindow'
         $session | Add-Member -NotePropertyMembers @{
             presetSha256=$loaded.presetSha256; presetGenerationId=$loaded.generationId; presetDependencies=$loaded.dependencies
         }
         function Test-Preset($Candidate) { Test-SessionReusable $session 'game' 'test' 'Preset' @() 'NoWindow' $Candidate }
-        $result = Test-Preset $input
+        $result = Test-Preset $presetInput
         if ($result.Reusable) { Pass 'inherited preset with matching bytes, dependencies, and live generation allows reuse' } else { Fail 'preset reuse' $result.Reason }
 
         $livePresetReport.generationId = 'unrelated-generation'
-        $result = Test-Preset $input
+        $result = Test-Preset $presetInput
         if (-not $result.Reusable -and $result.Reason -eq 'PresetGenerationChanged') { Pass 'unrelated live generation invalidates a matching preset' } else { Fail 'preset generation mismatch' $result.Reason }
         $livePresetReport.generationId = $loaded.generationId
         [IO.File]::WriteAllText($dependencyPath, 'changed scenario')
-        $result = Test-Preset $input
+        $result = Test-Preset $presetInput
         if (-not $result.Reusable -and $result.Reason -like 'PresetDependencyChanged:*') { Pass 'consumed dependency bytes participate in reuse' } else { Fail 'preset dependency mismatch' $result.Reason }
 
         [IO.File]::WriteAllText($presetPath, '{"fixture":2}')

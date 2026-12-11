@@ -330,13 +330,17 @@ namespace RimWorldAutoTestHarness.Controller.Semantics
                 JsonValue raw = await call();
                 return RequireSuccess(raw, failureKind, fallback);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException && ex is not BridgeRequestTimeoutException)
             {
                 SemanticException semantic = ex as SemanticException;
                 JsonObject details = new JsonObject();
                 details.Add("stage", stage);
                 details.Add("exceptionType", ex.GetType().FullName);
-                if (semantic != null) details.Add("innerKind", semantic.Kind.ToString());
+                if (semantic != null)
+                {
+                    details.Add("innerKind", semantic.Kind.ToString());
+                    if (semantic.Details != null) details.Add("innerDetails", semantic.Details);
+                }
                 throw new SemanticException(
                     semantic != null ? semantic.Kind : SemanticErrorKind.SemanticVerificationFailed,
                     "Interaction stage '" + stage + "' failed: " + ex.Message,

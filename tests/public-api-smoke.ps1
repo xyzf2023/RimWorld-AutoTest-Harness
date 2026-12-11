@@ -1,4 +1,4 @@
-#requires -Version 7
+﻿#requires -Version 7
 [CmdletBinding()]
 param(
     [string]$RimWorldPath=$env:RIMWORLD_DIR,
@@ -39,7 +39,7 @@ foreach($type in $exports) {
 # 只创建无副作用的用例对象，不调用游戏入口或任何测试阶段。
 $contract=$core.GetType('RimWorldAutoTestHarness.Cases.IAutoTestCase',$true)
 $caseTypes=@($core.GetTypes() | Where-Object { -not $_.IsAbstract -and $contract.IsAssignableFrom($_) })
-if($caseTypes.Count -ne 9) { throw '内置用例发现数量发生变化。' }
+if($caseTypes.Count -ne 10) { throw "内置用例发现数量发生变化（当前 $($caseTypes.Count)，预期 10）。" }
 $ids=@(foreach($type in $caseTypes) {
     if($type.IsPublic -or $null -eq $type.GetConstructor([Type[]]@())) { throw "内置用例反射构造契约错误：$($type.FullName)" }
     ([Activator]::CreateInstance($type)).Id

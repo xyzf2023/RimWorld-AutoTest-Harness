@@ -56,7 +56,7 @@ try {
         Check ($recovery.RunId -eq $lease.RunId -and $recovery.VolumeId -eq '') '本地租约回读失败。'
     }
     $env:RATH_DATA_ROOT = Join-Path $OutputDirectory 'other-data'
-    Reject { Assert-PoolLocalRecoveryBinding $pool $recovery } '需要原测试盘和原游戏池'
+    Reject { Assert-PoolLocalRecoveryBinding $pool $recovery } '需要原数据卷和原游戏池'
     $env:RATH_DATA_ROOT = $local.DataRoot
     Reject { & (Join-Path $repo 'launcher/configure-storage.ps1') -DataRoot $local.DataRoot } '环境变量模式无需绑定'
     # 运行实际 Controller 选择语句，截在执行外部程序之前；合成记录只落在本轮新目录。
@@ -128,7 +128,7 @@ try {
     $null = Get-HarnessRunsRoot
     # 在隔离的假仓库验证原绑定分支，不读取或改写本机实际绑定文件。
     $fixtureRepo = Join-Path $OutputDirectory 'bound-repo'
-    $fixtureLauncher = Join-Path $fixtureRepo 'launcher'
+    $fixtureLauncher = Join-Path $fixtureRepo 'launcher/lib'
     $fixtureRecords = Join-Path $fixtureRepo 'runs/records'
     foreach ($directory in @($fixtureLauncher,$fixtureRecords)) { [void][IO.Directory]::CreateDirectory($directory) }
     $helper = Join-Path $fixtureLauncher 'HarnessStorage.ps1'
@@ -149,7 +149,7 @@ try {
         Check ($bound.VolumeId -eq $volumeId -and $bound.StoreId -eq $storeId) '绑定字段发生变化。'
         Check ((Get-HarnessRunsRoot) -eq $local.RunsRoot) '绑定模式正常路径失败。'
         function Get-HarnessVolumeId { return '33333333-3333-3333-3333-333333333333' }
-        Reject { Get-HarnessRunsRoot -ReadOnly } '已绑定移动盘不符'
+        Reject { Get-HarnessRunsRoot -ReadOnly } '已绑定数据卷不符'
         function Get-HarnessVolumeId { throw '[Storage] 测试已暂停，测试盘离线或卷身份不匹配。' }
         Reject { Get-HarnessRunsRoot -ReadOnly } '测试盘离线或卷身份不匹配'
         function Get-HarnessVolumeId { return $volumeId }

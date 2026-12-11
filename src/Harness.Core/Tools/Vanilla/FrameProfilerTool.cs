@@ -221,6 +221,15 @@ internal static partial class FrameProfilerTool
         active = null;
         capture.StopSaveStage("game_shutdown");
         capture.Seal("game_shutdown");
+        // 等待后台采样读取任务在有限时间内退出，避免与卸载方法插桩及关闭 Profiler 并发竞争。
+        try
+        {
+            capture.Reader?.Wait(TimeSpan.FromMilliseconds(500));
+        }
+        catch (Exception error)
+        {
+            Verse.Log.Warning("[RimWorldAutoTestHarness] Frame profiler reader wait on shutdown: " + error.Message);
+        }
         try
         {
             Release(capture);

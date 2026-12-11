@@ -20,6 +20,8 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
 
     internal static class TestPlanLaunchRequirements
     {
+        private static readonly Regex VisualReadyReference = new Regex(@"\A\$[^.]+\.visualReady\z", RegexOptions.CultureInvariant);
+
         public static TestPlanLaunchRecommendation Evaluate(TestPlan plan, string headlessProbePolicies)
         {
             if (plan == null) throw new ArgumentNullException(nameof(plan));
@@ -30,9 +32,6 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
                 return new TestPlanLaunchRecommendation("TestPlan requests frame performance baseline comparison.");
             if (plan.UsesNamespaces)
                 return new TestPlanLaunchRecommendation("TestPlan uses an XML namespace.");
-
-            if (plan.VisualReadyAttributeValue != null)
-                return new TestPlanLaunchRecommendation("TestPlan element <" + plan.VisualReadyElementName + "> reads visual readiness from '" + plan.VisualReadyAttributeValue + "'.");
 
             TestPlanStepRegistry registry = TestPlanStepRegistry.Default;
             foreach (TestCaseModel testCase in plan.Cases)
@@ -51,6 +50,11 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
 
         private static string EvaluateStep(TestStepModel step, Dictionary<string, HashSet<string>> roots, TestPlanStepRegistry registry)
         {
+            foreach (string value in step.Attributes.Values)
+            {
+                if (VisualReadyReference.IsMatch(value))
+                    return "TestPlan element <" + step.ElementName + "> reads visual readiness from '" + value + "'.";
+            }
             if (!registry.TryGet(step.ElementName, out TestPlanStepRegistration registration) || !registration.Spec.HeadlessCompatible)
                 return "TestPlan element <" + step.ElementName + "> has no Headless compatibility classification.";
             if (step.ElementName == "ReadProbe" || step.ElementName == "ProbeEquals")

@@ -11,12 +11,41 @@ function Initialize-HarnessNative {
     }
 }
 
-function Get-HarnessRecordsRoot {
-    if ($env:RATH_RECORDS_ROOT) {
+function Wait-HarnessJobDescendants {
+    param($Job, [string]$JobName)
+
+    $identity = "job=$JobName workerPid=$PID"
+    if ($null -eq $Job) { throw "Cannot verify worker membership: missing Windows Job handle ($identity)." }
+
+    $graceMilliseconds = 5000
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    $worker = [Diagnostics.Process]::GetCurrentProcess()
+    try {
+        while ($true) {
+            try {
+                $workerInJob = $Job.ContainsProcess($worker)
+                $activeProcesses = $Job.ActiveCount()
+                if ($workerInJob -and $activeProcesses -eq 1) { return }
+                $observation = "activeProcesses=$activeProcesses workerInJob=$workerInJob"
+            } catch {
+                $observation = "Job query failed: $($_.Exception.GetBaseException().Message)"
+            }
+
+            $remaining = $graceMilliseconds - $timer.ElapsedMilliseconds
+            if ($remaining -le 0) {
+                throw "Timed out after ${graceMilliseconds}ms waiting for the worker to be the only active process ($identity, $observation)."
+            }
+            Start-Sleep -Milliseconds ([Math]::Min(100L, $remaining))
+        }
+    } finally { $worker.Dispose() }
+}
+
+function Get-HarnessRecordsRoot([switch]$Binding) {
+    if (-not $Binding -and $env:RATH_RECORDS_ROOT) {
         if (-not $env:RATH_DATA_ROOT) { throw '[Storage] RATH_RECORDS_ROOT 必须与 RATH_DATA_ROOT 一起使用。' }
         return Get-HarnessLocalDirectoryPath $env:RATH_RECORDS_ROOT
     }
-    if ($env:RATH_DATA_ROOT) {
+    if (-not $Binding -and $env:RATH_DATA_ROOT) {
         return Get-HarnessLocalDirectoryPath ([IO.Path]::Combine((Get-HarnessLocalDirectoryPath $env:RATH_DATA_ROOT),'records'))
     }
     return [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'..','..','runs','records'))
@@ -77,8 +106,8 @@ function Get-HarnessVolumeId([string]$DataRoot) {
     catch { throw "[Storage] 测试已暂停，无法核对 $letter 盘的卷身份。" }
 }
 
-function Get-HarnessStorageConfiguration {
-    if ($env:RATH_DATA_ROOT) {
+function Get-HarnessStorageConfiguration([switch]$RequireBinding) {
+    if (-not $RequireBinding -and $env:RATH_DATA_ROOT) {
         $root = Get-HarnessLocalDirectoryPath $env:RATH_DATA_ROOT
         $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
         if ($root -eq $repo) { throw '[Storage] 数据根目录不能等于仓库根目录，以免复用已停用的旧游戏池。' }
@@ -88,7 +117,7 @@ function Get-HarnessStorageConfiguration {
             RecordsRoot=$records; VolumeId=''; StoreId=('directory:' + $root.ToLowerInvariant())
         }
     }
-    $file = Join-Path (Get-HarnessRecordsRoot) 'storage.json'
+    $file = Join-Path (Get-HarnessRecordsRoot -Binding:$RequireBinding) 'storage.json'
     Assert-HarnessStoragePath $file
     if (-not [IO.File]::Exists($file)) { throw '[Storage] 本机尚未绑定测试盘，请先运行 launcher/configure-storage.ps1。' }
     $config = [IO.File]::ReadAllText($file) | ConvertFrom-Json -ErrorAction Stop
@@ -107,7 +136,7 @@ function Assert-HarnessStorageOnline($Configuration) {
         if (-not $drive.IsReady) { throw "[Storage] 测试已暂停，本地数据目录所在盘不可用：$root" }
         return
     }
-    if ((Get-HarnessVolumeId $root) -ne $Configuration.VolumeId) { throw "[Storage] 测试已暂停，$root 所在卷与已绑定移动盘不符。" }
+    if ((Get-HarnessVolumeId $root) -ne $Configuration.VolumeId) { throw "[Storage] 测试已暂停，$root 所在卷与已绑定数据卷不符。" }
     $marker = [IO.Path]::Combine($root,'.harness-data-id')
     Assert-HarnessStoragePath $marker
     if (-not [IO.File]::Exists($marker) -or [IO.File]::ReadAllText($marker) -cne $Configuration.StoreId) {
@@ -153,13 +182,14 @@ function Get-HarnessRunsRoot([switch]$ReadOnly) {
     return $config.RunsRoot
 }
 
-function Get-HarnessTaskRoot([Parameter(Mandatory)][string]$Name) {
+function Get-HarnessTaskRoot([Parameter(Mandatory)][string]$Name,[ValidateSet('','Standard','Lightweight')][string]$ExecutionMode = '') {
     if ($Name -notmatch '^[\w-][\w.-]{0,95}$' -or $Name.EndsWith('.') -or $Name -match '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)') { throw '[Storage] 任务名必须是有效的单层目录名。' }
     $runtimeModeFile = Join-Path (Get-HarnessRecordsRoot) 'runtime-mode.json'
     $useLightweightTaskRoot = $false
-    if ($env:RATH_EXECUTION_MODE -eq 'Lightweight') {
+    $mode = if ($ExecutionMode) { $ExecutionMode } else { $env:RATH_EXECUTION_MODE }
+    if ($mode -eq 'Lightweight') {
         $useLightweightTaskRoot = $true
-    } elseif ($env:RATH_EXECUTION_MODE -ne 'Standard' -and [IO.File]::Exists($runtimeModeFile)) {
+    } elseif ($mode -ne 'Standard' -and [IO.File]::Exists($runtimeModeFile)) {
         try {
             $modeCfg = [IO.File]::ReadAllText($runtimeModeFile, [Text.UTF8Encoding]::new($false)) | ConvertFrom-Json -ErrorAction Stop
             if ($modeCfg.PSObject.Properties['executionMode'] -and $modeCfg.executionMode -eq 'Lightweight') {
@@ -168,15 +198,10 @@ function Get-HarnessTaskRoot([Parameter(Mandatory)][string]$Name) {
         } catch { }
     }
     if ($useLightweightTaskRoot) {
-        $runtimeModeScript = Join-Path $PSScriptRoot 'RuntimeMode.ps1'
-        if ([IO.File]::Exists($runtimeModeScript)) {
-            if (-not (Get-Command Get-HarnessModeRunsRoot -CommandType Function -ErrorAction SilentlyContinue)) {
-                . $runtimeModeScript
-            }
-            $root = [IO.Path]::GetDirectoryName((Get-HarnessModeRunsRoot -ExecutionMode 'Lightweight'))
-        } else {
-            $root = [IO.Path]::GetDirectoryName((Get-HarnessRunsRoot))
+        if (-not (Get-Command Get-HarnessModeRunsRoot -CommandType Function -ErrorAction SilentlyContinue)) {
+            . (Join-Path $PSScriptRoot 'RuntimeMode.ps1')
         }
+        $root = [IO.Path]::GetDirectoryName((Get-HarnessModeRunsRoot -ExecutionMode 'Lightweight'))
     } else {
         $root = [IO.Path]::GetDirectoryName((Get-HarnessRunsRoot))
     }
@@ -200,8 +225,9 @@ function Assert-HarnessDataOutputPath([string]$Path,[string]$RunsRoot) {
     Assert-HarnessStoragePath $full
 }
 
-function Get-HarnessBuildStagePath([Parameter(Mandatory)][ValidatePattern('^[a-fA-F0-9]{32}$')][string]$StageId) {
-    $path = [IO.Path]::Combine((Get-HarnessTaskRoot -Name 'build-staging'),$StageId)
+function Get-HarnessBuildStagePath([Parameter(Mandatory)][ValidatePattern('^[a-fA-F0-9]{32}$')][string]$StageId,
+        [ValidateSet('','Standard','Lightweight')][string]$ExecutionMode = '') {
+    $path = [IO.Path]::Combine((Get-HarnessTaskRoot -Name 'build-staging' -ExecutionMode $ExecutionMode),$StageId)
     Assert-HarnessStoragePath $path
     return $path
 }

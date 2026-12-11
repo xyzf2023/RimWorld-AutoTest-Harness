@@ -28,6 +28,7 @@ try {
                 $env:RIMWORLD_DIR = 'previous-game'
                 $BuildHarness = $true
                 $NoDeploy = $false
+                $effectiveExecutionMode = 'Standard'
                 $steamGamePath = 'requested-game'
                 $script:observed = $null
                 $script:mockExit = if ($shouldFail) { 7 } else { 0 }
@@ -37,7 +38,7 @@ try {
                     $global:LASTEXITCODE = $script:mockExit
                 }
                 function Test-Path { return $true }
-                function Get-HarnessBuildStagePath([string]$StageId) { return ('E:\fixture\' + $StageId) }
+                function Get-HarnessBuildStagePath([string]$StageId, [string]$ExecutionMode = '') { return ('E:\fixture\' + $StageId) }
                 if ($entry -eq 'warm') {
                     . ([scriptblock]::Create($warmFunction.Extent.Text))
                     $action = { Build-HarnessIfRequested 'requested-game' }

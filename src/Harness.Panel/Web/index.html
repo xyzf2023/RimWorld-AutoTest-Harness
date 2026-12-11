@@ -78,7 +78,7 @@
             <div id="environment-checks" class="environment-checks" aria-label="环境依赖状态"></div>
             <details class="details"><summary>高级：环境原始 JSON 详情</summary><pre id="environment-details" class="json-view compact">正在读取…</pre></details>
           </article>
-          <article class="card"><div class="card-heading"><div><h2>运行保护说明</h2><p>不影响日常游玩的游戏和存档。</p></div></div><ul class="rules-list"><li><span class="rule-icon">01</span><div><strong>独立数据目录</strong><p>所有测试副本、临时文件和运行证据都写入绑定的专用目录，不会改动 Steam 原目录。</p></div></li><li><span class="rule-icon">02</span><div><strong>共享三个隔离槽位</strong><p>同步 1 号槽位后即可开始测试；每轮结束后自动保存证据并核验复位。</p></div></li><li><span class="rule-icon">03</span><div><strong>异常槽位安全保护</strong><p>隔离状态的槽位会保留现场，核实 Run ID 并二次确认后可强制释放。</p></div></li></ul><div id="storage-warning" class="notice warning" hidden></div></article>
+          <article class="card"><div class="card-heading"><div><h2>运行保护说明</h2><p>不影响日常游玩的游戏和存档。</p></div></div><ul class="rules-list"><li><span class="rule-icon">01</span><div><strong>独立数据目录</strong><p>所有测试副本、临时文件和运行证据都写入绑定的专用目录，不会改动 Steam 原目录。</p></div></li><li><span class="rule-icon">02</span><div><strong>可配置隔离槽位池</strong><p>默认 1 号槽位，按需可扩展至 1–16 个槽位；每轮结束后自动保存证据并核验复位。</p></div></li><li><span class="rule-icon">03</span><div><strong>异常槽位安全保护</strong><p>异常中断的槽位可按策略手动复位（Manual）或在旧进程已退出时自动自愈（AutoRecover）；存活进程绝不擅自强杀，仅在确认后可执行强制复位。</p></div></li></ul><div id="storage-warning" class="notice warning" hidden></div></article>
         </div>
         <div class="section-heading"><div><h2>游戏测试池（槽位管理）</h2><p id="pool-root" class="mono muted">正在读取池路径…</p></div><button type="button" class="button secondary small" id="refresh-pool">刷新槽位</button></div>
         <div id="lightweight-pool-notice" class="notice" hidden></div>
@@ -86,6 +86,7 @@
           <form id="pool-config-form" class="template-bar">
             <label>槽位数量上限（1–16）<input id="pool-slot-count" type="number" min="1" max="16" value="1"></label>
             <label>并发运行上限（1–槽位上限）<input id="pool-max-concurrency" type="number" min="1" max="16" value="1"></label>
+            <label>异常中断槽位恢复<select id="pool-stale-recovery"><option value="Manual">手动复位（Manual）</option><option value="AutoRecover">自动自愈（AutoRecover）</option></select></label>
             <button type="submit" class="button secondary" id="pool-config-save">保存配置</button>
           </form>
         </article>
@@ -256,7 +257,7 @@
               </div>
 
               <div class="sp-mode-box">
-                <label class="checkbox"><input id="sp-nowindow" type="checkbox" checked>启用 NoWindow 无窗口模式（推荐）</label>
+                <label class="checkbox"><input id="sp-nowindow" type="checkbox" checked>启用 NoWindow 无窗口采样（推荐，取消可前台观察）</label>
                 <label class="checkbox"><input id="sp-deep" type="checkbox" checked>深度定位高消耗 MOD 与组件（推荐）</label>
               </div>
 

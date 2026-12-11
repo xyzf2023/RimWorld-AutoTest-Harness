@@ -140,14 +140,17 @@ try {
     Fixture (Join-Path $run 'TestPlanResult.json') ($planResult | ConvertTo-Json -Depth 20)
     Fixture (Join-Path $run 'LaunchStages.json') '{"stages":[{"name":"fixture","status":"proven"}]}'
     Fixture (Join-Path $run 'Player.log') ('RAW_LOG_SENTINEL' * 10000)
+    Fixture (Join-Path $run 'Player.stderr.log') 'System.OutOfMemoryException: synthetic stderr'
     Fixture (Join-Path $records '20261203-010001-a1b2c4.json') '{"runId":"20261203-010001-a1b2c4","evidence":"../escape"}'
     Fixture (Join-Path $records '20261203-010002-a1b2c5.json') '{broken'
     $warmId='20261203-010003-a1b2c6'
     Fixture (Join-Path $records "$warmId.json") (@{runId=$warmId;status='Passed';evidence="runs/WarmRuns/$warmId"} | ConvertTo-Json)
     Fixture (Join-Path $data "runs/WarmRuns/$warmId/WarmRunEvidence.json") '{"launchStages":{"stages":[{"name":"warm","status":"proven"}]}}'
+    Fixture (Join-Path $data "runs/WarmRuns/$warmId/TestPlanResult.json") '{"runtimeHealth":{"logSummary":{"available":true,"source":"RuntimeAgent","afterSequence":20,"throughSequence":22,"scannedEntries":2,"errorCount":1,"warningCount":1,"exceptionCount":0,"truncated":false,"samples":["只属于本轮的错误"]}}}'
     $largeId='20261203-010004-a1b2c7'
     Fixture (Join-Path $records "$largeId.json") (@{runId=$largeId;status='Completed';evidence="runs/$largeId"} | ConvertTo-Json)
     Fixture (Join-Path $data "runs/$largeId/Result.json") (@{cases=@(1..25 | ForEach-Object { @{id="Case.$_";status='Error';message=('长' * 1000);rawLog='OMIT_CASE_LOG'} })} | ConvertTo-Json -Depth 8)
+    Fixture (Join-Path $data "runs/$largeId/Player.stderr.log") 'Error: synthetic startup failure'
     Fixture (Join-Path $data "runs/$largeId/TestPlanResult.json") (@{cases=@(@{id='Bulk';phases=@{assert=@(1..25 | ForEach-Object { @{index=$_;phase='Assert';element='AssertTrue';status='FAIL';message=('长' * 1000);rawLog='OMIT_STEP_LOG';resultSummary=@{values=@(1..40 | ForEach-Object { '宽' * 1000 })}} })}})} | ConvertTo-Json -Depth 12)
     $valid='<TestPlan version="1" observeFramePerformance="false"><TestCase id="Mcp.Valid"><Assert><AssertTrue value="true" /></Assert></TestCase></TestPlan>'
     $plan=Join-Path $OutputDirectory 'valid-plan.xml'
@@ -270,9 +273,23 @@ try {
     $expectedEvidenceFiles = @('Result.json','TestPlanResult.json','LaunchStages.json','SavePerfReport.json')
     Check (@(Compare-Object $expectedEvidenceFiles $evidence.files.name).Count -eq 0 -and ($evidence | ConvertTo-Json -Depth 40) -notmatch 'RAW_SENTINEL|RAW_LOG_SENTINEL') '返回原始 JSON 指针且不倾倒用例详情或日志'
     Check (-not $evidence.Contains('storage') -and -not $evidence.Contains('detail') -and -not $evidence.storageOffline) '证据响应省略完整 storage 与固定提示串'
+    Check ($evidence.logSummary.errorCount -eq 1 -and $evidence.logSummary.exceptionCount -eq 1 -and
+        $evidence.logSummary.files -contains 'Player.log' -and $evidence.logSummary.files -contains 'Player.stderr.log' -and
+        $evidence.logSummary.samples[0] -match 'synthetic stderr') '在 stdout 存在时仍汇总只写入 stderr 的异常'
+    $modePath = Join-Path $records 'runtime-mode.json'
+    Fixture $modePath '{"schema":1,"executionMode":"Lightweight"}'
+    try {
+        $crossMode = Tool 'harness_get_run_evidence' @{runId=$id}
+        Check (-not $crossMode.storageOffline -and $crossMode.directory -eq $evidence.directory -and $crossMode.artifacts['Result.json'].summary.pass -eq 1) '默认轻量模式仍返回标准运行的目录、结果和在线状态'
+    } finally { [IO.File]::Delete($modePath) }
     $warmEvidence=Tool 'harness_get_run_evidence' @{runId=$warmId}
     Check ($warmEvidence.artifacts['WarmRunEvidence.json'].launchStages.stages[0].name -eq 'warm') '常驻运行证据目录可解析'
+    Check ($warmEvidence.logSummary.available -and $warmEvidence.logSummary.afterSequence -eq 20 -and
+        $warmEvidence.logSummary.throughSequence -eq 22 -and $warmEvidence.logSummary.warningCount -eq 1 -and
+        $warmEvidence.logSummary.samples[0] -ceq '只属于本轮的错误') '用常驻计划 RunId 读取该轮的游标日志摘要'
     $largeEvidence=Tool 'harness_get_run_evidence' @{runId=$largeId}
+    Check ($largeEvidence.logSummary.available -and $largeEvidence.logSummary.file -eq 'Player.stderr.log' -and
+        $largeEvidence.logSummary.errorCount -eq 1) '只有 stderr 的启动失败仍有日志摘要'
     $caseSummary=$largeEvidence.artifacts['Result.json'].cases
     Check ($caseSummary.total -eq 25 -and $caseSummary.truncated -and $caseSummary.items.Count -eq 20 -and $caseSummary.items[0].message.Length -lt 600 -and ($largeEvidence | ConvertTo-Json -Depth 30) -notmatch 'OMIT_CASE_LOG') '大证据按用例数与字符串长度截断且省略原始日志字段'
     $bulkSteps=$largeEvidence.artifacts['TestPlanResult.json'].failedSteps
@@ -322,7 +339,7 @@ try {
 param([string]$Action,[string]$RequestBase64)
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
-$root=Split-Path $PSScriptRoot -Parent
+$root=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 if($Action -ne 'Launch') { throw '存储状态不得调用桥接脚本。' }
 $request=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($RequestBase64)) | ConvertFrom-Json
 $session=$request.parameters.SessionName
@@ -467,7 +484,7 @@ if($request.parameters.Command -eq 'run') {
     $boundConfig.volumeId='11111111-1111-1111-1111-111111111111'
     Fixture $fixtureBinding ($boundConfig | ConvertTo-Json -Compress)
     $volumeMismatch=Tool 'harness_environment_status'
-    Check (-not $volumeMismatch.storage.online -and $volumeMismatch.storage.reason -match '所在卷与已绑定移动盘不符') '卷 GUID 不符时报告离线'
+    Check (-not $volumeMismatch.storage.online -and $volumeMismatch.storage.reason -match '所在卷与已绑定数据卷不符') '卷 GUID 不符时报告离线'
     $boundConfig.volumeId=$fixtureVolume
     Fixture $fixtureBinding ($boundConfig | ConvertTo-Json -Compress)
     $boundRecovered=Tool 'harness_environment_status'

@@ -41,7 +41,7 @@ foreach ($path in @(
 
 if ($fail -eq 0) {
     $companion = Get-Content -LiteralPath $companionPath -Raw
-    $input = Get-Content -LiteralPath $inputPath -Raw
+    $uiTextInput = Get-Content -LiteralPath $inputPath -Raw
     $bridgeProject = Get-Content -LiteralPath $bridgeProjectPath -Raw
     $models = Get-Content -LiteralPath $modelPath -Raw
     $service = Get-Content -LiteralPath $servicePath -Raw
@@ -63,39 +63,39 @@ if ($fail -eq 0) {
     Check ($companion.Contains('string mode = "replace"') -and
            $companion.Contains('bool pressEnter = false') -and
            $companion.Contains('int timeoutMs = 10000')) "focus/type preserves bounded defaults"
-    Check ($input.Contains('EventType.KeyDown') -and $input.Contains('NativeToolCatalog.NextFrameAsync')) "1.7 text input delivers key events across updates"
+    Check ($uiTextInput.Contains('EventType.KeyDown') -and $uiTextInput.Contains('NativeToolCatalog.NextFrameAsync')) "1.7 text input delivers key events across updates"
 
     foreach ($source in @(
         'widgets.text_field',
         'gui.text_field',
         'gui.text_field.style',
         'gui.text_field.limited_style')) {
-        Check ($input.Contains('"' + $source + '"')) "generic input supports source $source" "source missing from production input runtime"
+        Check ($uiTextInput.Contains('"' + $source + '"')) "generic input supports source $source" "source missing from production input runtime"
     }
 
-    Check ($input.Contains('[HarmonyPatch(typeof(GUI), nameof(GUI.TextField), new[] { typeof(Rect), typeof(string), typeof(GUIStyle) })]') -and
-           $input.Contains('ObserveStyledTextField("gui.text_field.style"')) "GUI.TextField(Rect,string,GUIStyle) is observed and driven" "styled overload patch is incomplete"
-    Check ($input.Contains('[HarmonyPatch(typeof(GUI), nameof(GUI.TextField), new[] { typeof(Rect), typeof(string), typeof(int), typeof(GUIStyle) })]') -and
-           $input.Contains('ObserveStyledTextField("gui.text_field.limited_style"')) "GUI.TextField limited GUIStyle overload is observed and driven" "limited styled overload patch is incomplete"
+    Check ($uiTextInput.Contains('[HarmonyPatch(typeof(GUI), nameof(GUI.TextField), new[] { typeof(Rect), typeof(string), typeof(GUIStyle) })]') -and
+           $uiTextInput.Contains('ObserveStyledTextField("gui.text_field.style"')) "GUI.TextField(Rect,string,GUIStyle) is observed and driven" "styled overload patch is incomplete"
+    Check ($uiTextInput.Contains('[HarmonyPatch(typeof(GUI), nameof(GUI.TextField), new[] { typeof(Rect), typeof(string), typeof(int), typeof(GUIStyle) })]') -and
+           $uiTextInput.Contains('ObserveStyledTextField("gui.text_field.limited_style"')) "GUI.TextField limited GUIStyle overload is observed and driven" "limited styled overload patch is incomplete"
     Check ($bridgeProject.Contains('UnityStubs') -and
            $bridgeProject.Contains('Assembly-CSharp')) "Core tools compiles against explicit IMGUI/RimWorld references" "required compile references are missing"
 
-    Check ($input.Contains('string.Equals(existing.Source, source, StringComparison.Ordinal)') -and
-           $input.Contains('ApproximatelyEquals(existing.ScreenRect, screenRect)') -and
-           $input.Contains('existing.ValueText = value')) "semantic capture dedupes repeated same-source/same-geometry draws" "semantic capture dedupe contract is incomplete"
+    Check ($uiTextInput.Contains('string.Equals(existing.Source, source, StringComparison.Ordinal)') -and
+           $uiTextInput.Contains('ApproximatelyEquals(existing.ScreenRect, screenRect)') -and
+           $uiTextInput.Contains('existing.ValueText = value')) "semantic capture dedupes repeated same-source/same-geometry draws" "semantic capture dedupe contract is incomplete"
     Check ($models.Contains('MergeSemanticTextFields') -and
            $models.Contains('FindTextFieldAt(surface, screenRect)') -and
            $models.Contains('if (duplicate != null)') -and
            $models.Contains('continue;')) "controller merge dedupes stock/companion text observations geometrically" "controller merge dedupe is incomplete"
 
-    Check ($input.Contains('InputStage.VerifyFocus') -and
-           $input.Contains('GUI.GetNameOfFocusedControl()') -and
-           $input.Contains('UiFocusVerificationFailed')) "focus success requires subsequent-draw GUI focus confirmation" "focus verification is not independent"
-    Check ($input.Contains('CompleteSuccess(request, returnedValue, false)') -and
-           $input.Contains('product''s real field rejected or normalized')) "product rejection/normalization is an observed success with acceptedExactly=false" "non-exact product behavior is still treated as a capability failure"
-    Check ($input.Contains('StaleUiTarget') -and
-           $input.Contains('ExpectedBefore') -and
-           $input.Contains('ApproximatelyEquals(request.ScreenRect, screenRect)')) "input capability has exact value and geometry freshness guards" "stale target guards are incomplete"
+    Check ($uiTextInput.Contains('InputStage.VerifyFocus') -and
+           $uiTextInput.Contains('GUI.GetNameOfFocusedControl()') -and
+           $uiTextInput.Contains('UiFocusVerificationFailed')) "focus success requires subsequent-draw GUI focus confirmation" "focus verification is not independent"
+    Check ($uiTextInput.Contains('CompleteSuccess(request, returnedValue, false)') -and
+           $uiTextInput.Contains('product''s real field rejected or normalized')) "product rejection/normalization is an observed success with acceptedExactly=false" "non-exact product behavior is still treated as a capability failure"
+    Check ($uiTextInput.Contains('StaleUiTarget') -and
+           $uiTextInput.Contains('ExpectedBefore') -and
+           $uiTextInput.Contains('ApproximatelyEquals(request.ScreenRect, screenRect)')) "input capability has exact value and geometry freshness guards" "stale target guards are incomplete"
 
     Check ($service.Contains('TextIdentitySelector') -and
            $service.Contains('RequireSameIdentity') -and
@@ -128,7 +128,7 @@ if ($fail -eq 0) {
            $doc.Contains('acceptedExactly') -and
            $doc.Contains('requireExact=false')) "generic text-input documentation states styled and rejection semantics" "documentation contract is incomplete"
     Check ($doc -notmatch 'MAP_|Justice|PurgeProtocol|MechanoidMechanitor') "generic text-input documentation contains no target-MOD business literal" "generic documentation is contaminated by target-MOD details"
-    Check ($input -notmatch 'MAP_|Justice|PurgeProtocol|MechanoidMechanitor') "generic production input runtime contains no target-MOD business literal" "generic runtime contains a target-MOD shortcut"
+    Check ($uiTextInput -notmatch 'MAP_|Justice|PurgeProtocol|MechanoidMechanitor') "generic production input runtime contains no target-MOD business literal" "generic runtime contains a target-MOD shortcut"
 }
 
 Write-Host "M3-B3 UI text static smoke: PASS=$pass FAIL=$fail"

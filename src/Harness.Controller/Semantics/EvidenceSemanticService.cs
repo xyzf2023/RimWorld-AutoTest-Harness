@@ -12,10 +12,11 @@ namespace RimWorldAutoTestHarness.Controller.Semantics
             int? limit,
             string operationId,
             string severity,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            string afterSequence = null)
         {
             JsonObject result = SemanticJson.ResultObject(
-                await runtime.ListLogsAsync(limit, null, cancellationToken),
+                await runtime.ListLogsAsync(limit, afterSequence, cancellationToken),
                 "list_logs returned a non-object result.");
 
             JsonArray logs = new JsonArray();

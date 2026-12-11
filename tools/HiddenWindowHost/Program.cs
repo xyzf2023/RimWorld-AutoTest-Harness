@@ -33,15 +33,15 @@ namespace RimWorldAutoTestHarness.HiddenWindowHost
         // ReSharper disable InconsistentNaming
         private const uint WM_DESTROY = 0x0002;
         private const uint WM_QUIT = 0x0012;
-        private const long WS_POPUP = 0x80000000L;
-        private const long WS_VISIBLE = 0x10000000L;
-        private const long WS_CLIPCHILDREN = 0x02000000L;
-        private const long WS_OVERLAPPED = 0x00000000L;
-        private const long WS_CAPTION = 0x00C00000L;
-        private const long WS_SYSMENU = 0x00080000L;
-        private const long WS_THICKFRAME = 0x00040000L;
-        private const long WS_MINIMIZEBOX = 0x00020000L;
-        private const long WS_MAXIMIZEBOX = 0x00010000L;
+        private const uint WS_POPUP = 0x80000000U;
+        private const uint WS_VISIBLE = 0x10000000U;
+        private const uint WS_CLIPCHILDREN = 0x02000000U;
+        private const uint WS_OVERLAPPED = 0x00000000U;
+        private const uint WS_CAPTION = 0x00C00000U;
+        private const uint WS_SYSMENU = 0x00080000U;
+        private const uint WS_THICKFRAME = 0x00040000U;
+        private const uint WS_MINIMIZEBOX = 0x00020000U;
+        private const uint WS_MAXIMIZEBOX = 0x00010000U;
         private const int GWL_STYLE = -16;
         private const int GWL_EXSTYLE = -20;
         private const int GWLP_USERDATA = -21;
@@ -49,16 +49,19 @@ namespace RimWorldAutoTestHarness.HiddenWindowHost
         private const uint GA_PARENT = 1;
         // ReSharper restore InconsistentNaming
 
+        // 静态持有窗口过程委托，防止 GC 回收原生回调 thunk 引发崩溃。
+        private static readonly WndProcDelegate WindowProcDelegate = WindowProc;
+
         [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern IntPtr CreateWindowEx(
             uint dwExStyle,
             string lpClassName,
             string lpWindowName,
-            long dwStyle,
+            uint dwStyle,
             int x, int y, int nWidth, int nHeight,
             IntPtr hWndParent, IntPtr hMenu, IntPtr hInstance, IntPtr lpParam);
 
-        [DllImport("user32.dll", SetLastError = true)]
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern IntPtr DefWindowProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
         [DllImport("user32.dll", SetLastError = true)]
@@ -336,70 +339,80 @@ namespace RimWorldAutoTestHarness.HiddenWindowHost
             Process p = null;
             try
             {
-                p = Process.GetProcessById(_watchedPid);
-            }
-            catch (ArgumentException)
-            {
-                p = null;
-            }
-            catch (InvalidOperationException)
-            {
-                p = null;
-            }
+                try
+                {
+                    p = Process.GetProcessById(_watchedPid);
+                }
+                catch (ArgumentException)
+                {
+                    p = null;
+                }
+                catch (InvalidOperationException)
+                {
+                    p = null;
+                }
 
-            if (p == null || p.HasExited)
-            {
-                EmitIdentityOutcome(4, "watched.original-process-absent");
-                return false;
-            }
+                if (p == null || p.HasExited)
+                {
+                    EmitIdentityOutcome(4, "watched.original-process-absent");
+                    return false;
+                }
 
-            // The PID exists. Is it the ORIGINAL watched process?
-            if (string.IsNullOrEmpty(_watchedStartTimeUtc))
-            {
-                // Identity unavailable (legacy PID-only watch or incomplete
-                // identity handoff): cannot prove the original is gone. Fail
-                // closed -> treat as alive.
-                EmitIdentityOutcome(3, "watched.identity-unavailable");
+                // The PID exists. Is it the ORIGINAL watched process?
+                if (string.IsNullOrEmpty(_watchedStartTimeUtc))
+                {
+                    // Identity unavailable (legacy PID-only watch or incomplete
+                    // identity handoff): cannot prove the original is gone. Fail
+                    // closed -> treat as alive.
+                    EmitIdentityOutcome(3, "watched.identity-unavailable");
+                    return true;
+                }
+
+                DateTime expectedStart;
+                try
+                {
+                    expectedStart = DateTime.Parse(
+                        _watchedStartTimeUtc,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.RoundtripKind).ToUniversalTime();
+                }
+                catch (FormatException)
+                {
+                    EmitIdentityOutcome(3, "watched.identity-unavailable");
+                    return true;
+                }
+
+                DateTime actualStart;
+                try
+                {
+                    actualStart = p.StartTime.ToUniversalTime();
+                }
+                catch (Exception)
+                {
+                    // The process cannot be inspected; identity is uncertain.
+                    EmitIdentityOutcome(3, "watched.identity-unavailable");
+                    return true;
+                }
+
+                double difference = Math.Abs((actualStart - expectedStart).TotalSeconds);
+                if (difference > 1.0)
+                {
+                    // PID reused by an unrelated process: the ORIGINAL watched
+                    // process is gone. Never treat this PID as the game.
+                    EmitIdentityOutcome(2, "watched.identity-mismatch");
+                    return false;
+                }
+
+                EmitIdentityOutcome(1, "watched.identity-valid");
                 return true;
             }
-
-            DateTime expectedStart;
-            try
+            finally
             {
-                expectedStart = DateTime.Parse(
-                    _watchedStartTimeUtc,
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    System.Globalization.DateTimeStyles.RoundtripKind).ToUniversalTime();
+                if (p != null)
+                {
+                    p.Dispose();
+                }
             }
-            catch (FormatException)
-            {
-                EmitIdentityOutcome(3, "watched.identity-unavailable");
-                return true;
-            }
-
-            DateTime actualStart;
-            try
-            {
-                actualStart = p.StartTime.ToUniversalTime();
-            }
-            catch (Exception)
-            {
-                // The process cannot be inspected; identity is uncertain.
-                EmitIdentityOutcome(3, "watched.identity-unavailable");
-                return true;
-            }
-
-            double difference = Math.Abs((actualStart - expectedStart).TotalSeconds);
-            if (difference > 1.0)
-            {
-                // PID reused by an unrelated process: the ORIGINAL watched
-                // process is gone. Never treat this PID as the game.
-                EmitIdentityOutcome(2, "watched.identity-mismatch");
-                return false;
-            }
-
-            EmitIdentityOutcome(1, "watched.identity-valid");
-            return true;
         }
 
         private static void EmitIdentityOutcome(int outcome, string kind)
@@ -452,6 +465,7 @@ namespace RimWorldAutoTestHarness.HiddenWindowHost
                 int childPid = (int)childPidOut;
                 WriteDiagnostic("window.detach-attempt", child, childPid, Snapshot(child, childPid), null);
                 SetParent(child, IntPtr.Zero);
+                int setParentError = Marshal.GetLastWin32Error();
                 IntPtr actualParent = GetParent(child);
                 if (actualParent == IntPtr.Zero)
                 {
@@ -461,7 +475,7 @@ namespace RimWorldAutoTestHarness.HiddenWindowHost
                 else
                 {
                     WriteDiagnostic("window.detach-failed", child, childPid, Snapshot(child, childPid),
-                        new { parentAfterDetach = actualParent.ToInt64(), win32Error = Marshal.GetLastWin32Error() });
+                        new { parentAfterDetach = actualParent.ToInt64(), win32Error = setParentError });
                 }
             }
         }
@@ -471,7 +485,7 @@ namespace RimWorldAutoTestHarness.HiddenWindowHost
             WNDCLASS wc = new WNDCLASS
             {
                 style = 0,
-                lpfnWndProc = WindowProc,
+                lpfnWndProc = WindowProcDelegate,
                 cbClsExtra = 0,
                 cbWndExtra = 0,
                 hInstance = GetModuleHandle(null),
@@ -793,6 +807,7 @@ namespace RimWorldAutoTestHarness.HiddenWindowHost
                 WriteDiagnostic("window.embed-attempt", win, _watchedPid, snap,
                     new { targetParentHwnd = _hostHwnd.ToInt64() });
                 SetParent(win, _hostHwnd);
+                int setParentError = Marshal.GetLastWin32Error();
                 IntPtr actualParent = GetParent(win);
                 IntPtr actualRoot = GetAncestor(win, GA_ROOT);
                 if (actualParent == _hostHwnd || actualRoot == _hostHwnd)
@@ -805,7 +820,7 @@ namespace RimWorldAutoTestHarness.HiddenWindowHost
                 {
                     WriteDiagnostic("window.embed-failed", win, _watchedPid,
                         Snapshot(win, _watchedPid),
-                        new { expectedParentHwnd = _hostHwnd.ToInt64(), actualParentHwnd = actualParent.ToInt64(), actualRootHwnd = actualRoot.ToInt64(), win32Error = Marshal.GetLastWin32Error() });
+                        new { expectedParentHwnd = _hostHwnd.ToInt64(), actualParentHwnd = actualParent.ToInt64(), actualRootHwnd = actualRoot.ToInt64(), win32Error = setParentError });
                 }
             }
         }
@@ -909,7 +924,7 @@ namespace RimWorldAutoTestHarness.HiddenWindowHost
             {
                 try
                 {
-                    using (StreamWriter writer = new StreamWriter(_diagnosticsPath, true, Encoding.UTF8))
+                    using (StreamWriter writer = new StreamWriter(_diagnosticsPath, true, new UTF8Encoding(false)))
                     {
                         writer.WriteLine(ToJson(entry));
                     }
@@ -995,7 +1010,26 @@ namespace RimWorldAutoTestHarness.HiddenWindowHost
                 sb.Append(ToJson(dict));
                 return;
             }
-            sb.Append('"').Append(value.ToString().Replace("\"", "\\\"")).Append('"');
+            var type = value.GetType();
+            if (!type.IsPrimitive && !type.IsEnum && type != typeof(decimal))
+            {
+                var props = type.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+                if (props.Length > 0)
+                {
+                    var obj = new Dictionary<string, object>(props.Length);
+                    foreach (var prop in props)
+                    {
+                        if (prop.GetIndexParameters().Length == 0)
+                        {
+                            obj[prop.Name] = prop.GetValue(value, null);
+                        }
+                    }
+                    sb.Append(ToJson(obj));
+                    return;
+                }
+            }
+            string fallback = value.ToString() ?? string.Empty;
+            sb.Append('"').Append(fallback.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n")).Append('"');
         }
 
         private static void WriteJsonFile(string path, object content)

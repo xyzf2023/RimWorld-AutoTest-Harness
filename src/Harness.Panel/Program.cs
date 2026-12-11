@@ -107,6 +107,7 @@ public static class Program
             response.Headers["Content-Security-Policy"] = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
             async Task Error(int status, string message)
             {
+                if (response.HasStarted) return;
                 response.StatusCode = status;
                 await response.WriteAsJsonAsync(new { error = message }, jsonOptions);
             }
@@ -131,8 +132,13 @@ public static class Program
                     { await Error(403, "请求令牌或同源校验失败，请刷新面板。"); return; }
                     if (request.ContentType?.Split(';')[0].Trim() != "application/json")
                     { await Error(415, "仅接受 JSON 请求。"); return; }
-                    await mutationGate.WaitAsync(context.RequestAborted);
-                    held = true;
+                    // 仅对会修改本地配置或启动外部作业的写入路由串行化，放行只读 POST、取消与停服路由。
+                    bool needsMutationGate = route is not ("/api/shutdown" or "/api/job/cancel" or "/api/mods/scan" or "/api/profile/open" or "/api/command/preview" or "/api/save-perf/read-save-mods");
+                    if (needsMutationGate)
+                    {
+                        await mutationGate.WaitAsync(context.RequestAborted);
+                        held = true;
+                    }
                 }
                 if (request.Method == "GET" && route == "/api/session")
                 {
@@ -147,15 +153,16 @@ public static class Program
                     Interlocked.Increment(ref activeClients);
                     Interlocked.Exchange(ref everConnected, 1);
                     Interlocked.Exchange(ref lastClientChangeTicks, DateTime.UtcNow.Ticks);
+                    using var linkedStop = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, lifetime.ApplicationStopping);
                     try
                     {
-                        await response.WriteAsync("event: ready\ndata: ok\n\n", context.RequestAborted);
-                        await response.Body.FlushAsync(context.RequestAborted);
-                        while (!context.RequestAborted.IsCancellationRequested && !lifetime.ApplicationStopping.IsCancellationRequested)
+                        await response.WriteAsync("event: ready\ndata: ok\n\n", linkedStop.Token);
+                        await response.Body.FlushAsync(linkedStop.Token);
+                        while (!linkedStop.IsCancellationRequested)
                         {
-                            await Task.Delay(TimeSpan.FromSeconds(15), context.RequestAborted);
-                            await response.WriteAsync(": ping\n\n", context.RequestAborted);
-                            await response.Body.FlushAsync(context.RequestAborted);
+                            await Task.Delay(TimeSpan.FromSeconds(15), linkedStop.Token);
+                            await response.WriteAsync(": ping\n\n", linkedStop.Token);
+                            await response.Body.FlushAsync(linkedStop.Token);
                         }
                     }
                     catch (OperationCanceledException) { }

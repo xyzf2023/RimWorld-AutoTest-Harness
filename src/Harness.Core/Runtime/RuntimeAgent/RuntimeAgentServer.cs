@@ -151,7 +151,8 @@ namespace RimWorldAutoTestHarness.Runtime.RuntimeAgent
                 catch (EndOfStreamException) { }
                 catch (Exception ex)
                 {
-                    Log.Warning(
+                    // 后台管道线程不可调用非线程安全的 Verse.Log，改用线程安全的 UnityEngine.Debug。
+                    UnityEngine.Debug.LogWarning(
                         "[RimWorldAutoTestHarness] Runtime Agent pipe error: " + ex.Message);
                     if (shutdown.IsCancellationRequested)
                     {

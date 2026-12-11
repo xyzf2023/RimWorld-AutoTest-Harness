@@ -17,7 +17,7 @@
 - 常驻会话只启动一次游戏就能反复跑计划，每次跑完可以复位回干净的基线。
 - 一份 JSON 开局预设就能生成指定的地图、物资、技能和研究进度。
 - 存档性能分析会测量现有存档的帧耗时，找出耗时最多的方法和 MOD。
-- 提供**标准槽位池**（默认，高隔离）与**轻量直连模式**（零游戏拷贝 + MOD 全目录联接 + 免同步槽位，单次与常驻会话均支持），可在配置或控制面板中随时切换。
+- 提供**标准槽位池**（默认，高隔离，支持按需配置异常中断恢复策略 `Manual` / `AutoRecover`）与**轻量直连模式**（零游戏拷贝 + MOD 全目录联接 + 免同步槽位，单次与常驻会话均支持），可在配置或控制面板中随时切换。
 - 提供浏览器控制面板和 MCP，既可以手动点选启动，也可以让 AI 客户端直接驱动测试。
 
 ## 工作原理
@@ -25,7 +25,7 @@
 ```mermaid
 flowchart LR
     U["你 / AI 代理"] --> L["启动器 / 控制面板 / MCP"]
-    L --> P["游戏池：3 个隔离槽位"]
+    L --> P["游戏池：可配置隔离槽位（1–16）"]
     L --> C
     P --> G["RimWorld + Harness MOD"]
     C["Controller：执行 XML 计划"] <-->|"本地命名管道"| G
@@ -49,7 +49,7 @@ $env:RIMWORLD_DIR = 'C:\Program Files (x86)\Steam\steamapps\common\RimWorld'
 .\launcher\run-tests.ps1 -Profile default -Case 'Harness.SelfTest.Basic'    # 4. 运行自测
 ```
 
-如果磁盘空间紧张或想 1 分钟快速上手，也可以切换到**轻量直连模式**（免绑独立盘、免同步槽位、MOD 全联接，保留独立存档与跳过 Steam）：
+磁盘空间紧张时，可在绑定专用测试目录后切换到**轻量直连模式**。它直接使用 Steam 安装和 MOD 目录联接，免同步槽位。运行数据默认保存在绑定目录的 `lightweight/` 下，测试盘离线或身份不符时暂停任务。
 
 ```powershell
 .\launcher\configure-mode.ps1 -Mode Lightweight -RimWorldPath 'C:\Program Files (x86)\Steam\steamapps\common\RimWorld'

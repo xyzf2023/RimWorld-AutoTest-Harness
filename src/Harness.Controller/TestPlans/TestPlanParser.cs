@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
@@ -79,7 +80,7 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
                     "Root element must be <TestPlan>.");
             }
 
-            CollectLaunchMetadata(root, plan);
+            plan.UsesNamespaces = root.DescendantsAndSelf().Any(element => element.Name.NamespaceName.Length != 0);
             plan.Version = GetAttributeValue(root, "version");
             XAttribute observeAttr = root.Attribute("observeFramePerformance");
             plan.ObserveFramePerformanceSpecified = observeAttr != null;
@@ -115,31 +116,6 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
             return plan;
         }
 
-        private static void CollectLaunchMetadata(XElement root, TestPlan plan)
-        {
-            if (!string.IsNullOrEmpty(root.Name.NamespaceName))
-                plan.UsesNamespaces = true;
-
-            foreach (XElement element in root.Descendants())
-            {
-                if (!string.IsNullOrEmpty(element.Name.NamespaceName))
-                    plan.UsesNamespaces = true;
-
-                if (plan.VisualReadyAttributeValue != null)
-                    continue;
-
-                foreach (XAttribute attribute in element.Attributes())
-                {
-                    if (Regex.IsMatch(attribute.Value, @"^\$[^.]+\.visualReady$"))
-                    {
-                        plan.VisualReadyElementName = element.Name.LocalName;
-                        plan.VisualReadyAttributeValue = attribute.Value;
-                        break;
-                    }
-                }
-            }
-        }
-
         private static void ParseTestCaseWithMatrix(XElement element, TestPlan plan)
         {
             string baseId = GetAttributeValue(element, "id");
@@ -166,17 +142,17 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
             }
 
             List<Dictionary<string, string>> rows = ParseMatrixRows(matrixElements[0], baseId, plan);
-            if (rows.Count == 0)
+            if (rows.Count == 0 || string.IsNullOrWhiteSpace(baseId))
             {
-                // 即使矩阵无效也解析一次用例主体，便于一次性暴露其他语法错误。
-                plan.Cases.Add(ParseTestCase(element, plan, baseId, null));
+                // 保留基础 ID 供校验器检查；传入空字典以区分“存在 <Matrix> 但无有效行”与“缺少 <Matrix>”。
+                plan.Cases.Add(ParseTestCase(element, plan, baseId, rows.FirstOrDefault() ?? new Dictionary<string, string>(StringComparer.Ordinal)));
                 return;
             }
 
             foreach (Dictionary<string, string> row in rows)
             {
                 string rowName = row["name"];
-                string expandedId = string.IsNullOrWhiteSpace(baseId) ? rowName : baseId + "[" + rowName + "]";
+                string expandedId = baseId + "[" + rowName + "]";
                 plan.Cases.Add(ParseTestCase(element, plan, expandedId, row));
             }
         }
@@ -328,7 +304,7 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
             foreach (XAttribute attribute in element.Attributes())
             {
                 string rawValue = attribute.Value;
-                if (matrixRow != null && rawValue.IndexOf("{{", StringComparison.Ordinal) >= 0)
+                if (matrixRow != null && (rawValue.IndexOf("{{", StringComparison.Ordinal) >= 0 || rawValue.IndexOf("}}", StringComparison.Ordinal) >= 0))
                 {
                     rawValue = ExpandMatrixPlaceholders(rawValue, matrixRow, plan, caseId, phase, stepIndex, element, attribute.Name.LocalName);
                 }
@@ -372,6 +348,16 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans
             XElement element,
             string attributeName)
         {
+            // 先校验原始模板语法，再将矩阵行值按字面量代入，避免行值本身含 {{ 或 }} 时被误判为畸形占位符。
+            string withoutValid = PlaceholderPattern.Replace(rawValue, string.Empty);
+            if (withoutValid.IndexOf("{{", StringComparison.Ordinal) >= 0 || withoutValid.IndexOf("}}", StringComparison.Ordinal) >= 0)
+            {
+                AddError(plan, caseId, phase.ToString(), stepIndex, element.Name.LocalName,
+                    "Malformed matrix placeholder in attribute '" + attributeName +
+                    "' on <" + element.Name.LocalName + "> in TestCase '" + caseId + "'.",
+                    element, "矩阵占位符须使用 {{identifier}} 格式，不含空格或特殊符号。");
+            }
+
             return PlaceholderPattern.Replace(rawValue, match =>
             {
                 string key = match.Groups[1].Value;

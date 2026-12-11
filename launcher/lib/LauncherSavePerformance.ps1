@@ -45,34 +45,35 @@ function Get-HarnessSavePerformanceMeasurement([string]$RunDirectory, [string]$C
     }
 }
 
-function Invoke-HarnessSavePerformance([string]$RunDirectory, [string]$Controller, [string]$ProfileConfigSha256, [switch]$Deep) {
-    $null = Get-HarnessRunsRoot -ReadOnly
+function Invoke-HarnessSavePerformance([string]$RunDirectory, [string]$Controller, [string]$ProfileConfigSha256, [string]$ExecutionMode = 'Standard', [string]$LaunchMode = 'NoWindow', [switch]$Deep) {
+    $null = Get-HarnessModeRunsRoot -ExecutionMode $ExecutionMode -ReadOnly
+    $evidencePrefix = if ($ExecutionMode -eq 'Lightweight') { 'lightweight/runs' } else { 'runs' }
     $inputs = Read-HarnessResultObject (Join-Path $RunDirectory 'SavePerfInputs.json')
     $id = [IO.Path]::GetFileName($RunDirectory)
     $run = Read-HarnessRunSummary $id
     $baseline = Get-HarnessSavePerformanceMeasurement $RunDirectory $Controller $inputs
     $report = [ordered]@{
         version=2; runId=$id; gameVersion=$run.gameVersion; gameFingerprint=$run.gameFingerprint
-        launchMode='NoWindow'; input=$inputs; profileConfigSha256=$ProfileConfigSha256; dependencies=$run.dependencies
+        launchMode=$LaunchMode; input=$inputs; profileConfigSha256=$ProfileConfigSha256; dependencies=$run.dependencies
         status=$baseline.status; reason=$baseline.reason; measurement=$baseline; deepRequested=[bool]$Deep; deepMeasurement=$null
     }
-    $null = Get-HarnessRunsRoot -ReadOnly
+    $null = Get-HarnessModeRunsRoot -ExecutionMode $ExecutionMode -ReadOnly
     $reportPath = Join-Path $RunDirectory 'SavePerfReport.json'
     # 先写入基线再开始插桩，保留已经取得的实机证据。
     if ($Deep -and $baseline.status -eq 'complete') {
         $report.status = 'deep_pending'
         Write-PoolSyncDocument $reportPath $report -Depth 18
-        Set-HarnessRunSummary $id @{savePerformanceStatus=$report.status; savePerformanceEvidence="runs/$id/SavePerfReport.json"}
+        Set-HarnessRunSummary $id @{savePerformanceStatus=$report.status; savePerformanceEvidence="$evidencePrefix/$id/SavePerfReport.json"}
         Write-Host '[Harness Launcher] Baseline saved. Starting bounded method profiling.'
         $report.deepMeasurement = Get-HarnessSavePerformanceMeasurement $RunDirectory $Controller $inputs -Deep
         $report.status = $report.deepMeasurement.status
         $report.reason = $report.deepMeasurement.reason
     }
-    $null = Get-HarnessRunsRoot -ReadOnly
+    $null = Get-HarnessModeRunsRoot -ExecutionMode $ExecutionMode -ReadOnly
     Write-PoolSyncDocument $reportPath $report -Depth 18
-    Set-HarnessRunSummary $id @{savePerformanceStatus=$report.status; savePerformanceCause=$report.reason; savePerformanceEvidence="runs/$id/SavePerfReport.json"}
+    Set-HarnessRunSummary $id @{savePerformanceStatus=$report.status; savePerformanceCause=$report.reason; savePerformanceEvidence="$evidencePrefix/$id/SavePerfReport.json"}
 
-    $lines = @('# Save performance', '', "Run $id | $($run.gameVersion) | NoWindow", '', "Status $($report.status)")
+    $lines = @('# Save performance', '', "Run $id | $($run.gameVersion) | $LaunchMode", '', "Status $($report.status)")
     if ($report.reason) { $lines += @('', ([string]$report.reason -replace '\r?\n', ' ')) }
     foreach ($capture in @($baseline, $report.deepMeasurement)) {
         if ($null -eq $capture) { continue }

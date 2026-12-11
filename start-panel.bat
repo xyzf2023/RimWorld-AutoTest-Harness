@@ -43,5 +43,5 @@ if not "%~1"=="" (
     exit /b %ERRORLEVEL%
 )
 
-powershell.exe -NoProfile -WindowStyle Hidden -Command "Start-Process -FilePath $env:PANEL_EXE -ArgumentList '--repo',$env:REPO_DIR,'--open-browser','--exit-on-idle' -WindowStyle Hidden"
+powershell.exe -NoProfile -WindowStyle Hidden -Command "Start-Process -FilePath $env:PANEL_EXE -ArgumentList '--repo',('\"' + $env:REPO_DIR + '\"'),'--open-browser','--exit-on-idle' -WindowStyle Hidden"
 exit /b 0

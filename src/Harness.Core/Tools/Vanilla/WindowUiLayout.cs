@@ -49,11 +49,26 @@ namespace RimWorldAutoTestHarness.Tools
 
         private static RequestState pending;
         private static Dictionary<string, Surface> last = new(StringComparer.Ordinal);
+        private static System.WeakReference<Game> lastGame;
         private static readonly Stack<Surface> Drawing = new();
         private static int captureId;
 
+        // 切档或进入新游戏纪元时清空旧窗口强引用，避免内存泄漏与旧目标误匹配。
+        private static void ClearIfGameChanged()
+        {
+            Game current = Current.Game;
+            Game recorded = null;
+            if (lastGame != null) lastGame.TryGetTarget(out recorded);
+            if (!ReferenceEquals(recorded, current))
+            {
+                last.Clear();
+                lastGame = current != null ? new System.WeakReference<Game>(current) : null;
+            }
+        }
+
         internal static Task<object> Request(string name, JsonElement args, CancellationToken token)
         {
+            ClearIfGameChanged();
             Update();
             if (pending != null) throw new InvalidOperationException("A UI draw request is already pending.");
             GenericUiTextInput.EnsurePatchesInstalled();
@@ -66,8 +81,10 @@ namespace RimWorldAutoTestHarness.Tools
                 req.Filter = null;
                 bool clip = name == "rimworld/take_screenshot";
                 req.TargetId = VanillaToolCatalog.Text(args, clip ? "clipTargetId" : "targetId");
+                var openWindows = Find.WindowStack?.Windows;
                 foreach (var surface in last.Values)
                 {
+                    if (surface.Window == null || (openWindows != null && !openWindows.Contains(surface.Window))) continue;
                     if (clip && req.TargetId == surface.Id) { req.Filter = surface.Id; break; }
                     req.Target = surface.Elements.Find(e => e.Id == req.TargetId);
                     if (req.Target != null)
@@ -115,7 +132,8 @@ namespace RimWorldAutoTestHarness.Tools
         internal static void Begin(Window window)
         {
             Surface surface = null;
-            if (pending != null && (Event.current.type == EventType.Repaint || pending.PressedDraw != null))
+            Event ev = Event.current;
+            if (pending != null && ((ev != null && ev.type == EventType.Repaint) || pending.PressedDraw != null))
             {
                 var id = GenericUiTextInput.BuildSurfaceTargetId(window);
                 if (pending.Filter == null || pending.Filter == id)
@@ -134,17 +152,21 @@ namespace RimWorldAutoTestHarness.Tools
             // Waylith can defer GUI.Window bodies beyond WindowStackOnGUI. The
             // selected window's own finalizer is the barrier for a complete draw.
             if (drawn == null || pending == null || pending.Filter != drawn.Id) return;
-            if (pending.PressedDraw == drawn || Event.current.type != EventType.Repaint) return;
+            Event ev = Event.current;
+            if (pending.PressedDraw == drawn || ev == null || ev.type != EventType.Repaint) return;
             CompleteDraw();
         }
 
         internal static void FinishRepaint()
         {
+            ClearIfGameChanged();
             Update();
-            if (pending == null || pending.Filter != null || Event.current.type != EventType.Repaint) return;
+            Event ev = Event.current;
+            if (pending == null || pending.Filter != null || ev == null || ev.type != EventType.Repaint) return;
             // At the start of a new window-stack pass all deferred window
             // bodies from the preceding repaint have finished.
-            if (pending.Surfaces.Count != 0 || Find.WindowStack.Windows.Count == 0) CompleteDraw();
+            int windowCount = Find.WindowStack?.Windows?.Count ?? 0;
+            if (pending.Surfaces.Count != 0 || windowCount == 0) CompleteDraw();
         }
 
         private static void CompleteDraw()
@@ -167,6 +189,8 @@ namespace RimWorldAutoTestHarness.Tools
                 return;
             }
             last = req.Surfaces;
+            Game currentGame = Current.Game;
+            lastGame = currentGame != null ? new System.WeakReference<Game>(currentGame) : null;
             var surfaces = last.Values.Select(s => new
             {
                 surfaceTargetId = s.Id, captureTargetId = s.Id, surfaceKind = s.Window is MainTabWindow ? "main_tab" : "window",

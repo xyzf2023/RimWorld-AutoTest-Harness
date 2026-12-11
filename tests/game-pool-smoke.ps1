@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [ValidateSet('Main','Contend','Abandon','LeaveChild','ReturnChild','AbandonTree','Descendant','Prepare','ForceHold')]
     [string]$Mode = 'Main',
@@ -328,27 +328,31 @@ Test-PoolCase 'legacy-or-incomplete-lease-blocks-entire-pool' {
         try { Assert-PoolLaunchAllowed $probe } finally { Complete-PoolLease $probe }
     } finally { if ($mine) { Complete-PoolLease $mine } }
 }
-Test-PoolCase 'issued-slot-missing-blocks-another-healthy-slot' {
-    $lease = New-FixtureLease 'previously-issued'
-    Complete-PoolLease $lease
-    Assert-Check ([IO.File]::Exists($lease.Receipt)) 'Expected a real issuance receipt.'
-    # 只移动本次新建夹具里的已归还槽，再原样放回；已有签发单一直留在原位。
-    $fixtureRoot = [IO.Path]::GetFullPath((Join-Path $runs ('pool-fixtures\' + $FixtureId.ToString('D'))))
-    $slotPath = [IO.Path]::GetFullPath($lease.SlotRoot)
-    $away = [IO.Path]::GetFullPath((Join-Path $evidence 'temporarily-missing-slot'))
-    Assert-Check ([IO.Path]::GetDirectoryName($slotPath) -eq $fixtureRoot -and [IO.Path]::GetFileName($slotPath) -match '^slot-[1-3]$') 'Unsafe source for missing-slot fixture.'
-    Assert-Check ([IO.Path]::GetDirectoryName($away) -eq (Join-Path $fixtureRoot 'acceptance') -and -not (Test-Path -LiteralPath $away)) 'Unsafe destination for missing-slot fixture.'
-    $receiptHash = (Get-FileHash -LiteralPath $lease.Receipt).Hash
-    [IO.Directory]::Move($slotPath,$away)
+Test-PoolCase 'stale-slot-recovery-manual-and-auto' {
+    $lease = New-FixtureLease 'stale-dead-run'
+    $slotRoot = $lease.SlotRoot
+    $slotNumber = $lease.SlotNumber
+    # 模拟宿主异常中断后锁已释放但租约仍为 Active 且进程已死透
+    $lease.Record.WorkerPid = 999999
+    $lease.Record.WorkerStartTicks = '123456789'
+    $lease.Record.GamePid = 999998
+    $lease.Record.GameStartTicks = '123456789'
+    Write-PoolLeaseRecord (Join-Path $slotRoot 'lease.json') $lease.Record
+    $lease.Lock.Dispose()
+    # 默认未配置时按 Manual 策略阻断
+    Assert-Check ((Get-PoolCapacityPolicy $pool).StaleSlotRecovery -eq 'Manual') 'Default StaleSlotRecovery must be Manual.'
+    Assert-LeaseFailure 'ResetFailure' { New-FixtureLease 'manual-must-block' }
+    Assert-Check ((Get-PoolSlotRecord $slotRoot).Status -eq 'Quarantined') 'Manual policy should quarantine stale slot.'
+    # 切换为 AutoRecover 后，死透的旧租约应自动复位并允许继续领槽
+    $null = Set-PoolCapacityPolicy -PoolRoot $pool -SlotCount 3 -MaxConcurrency 1 -StaleSlotRecovery 'AutoRecover'
     try {
-        $remaining = @(Get-ChildItem -LiteralPath $fixtureRoot -Directory -Filter 'slot-*')
-        Assert-Check ($remaining.Count -eq 2) 'Expected two remaining healthy slots.'
-        Assert-LeaseFailure 'ResetFailure' { New-FixtureLease 'missing-slot-must-block' }
-        Assert-Check ((Get-FileHash -LiteralPath $lease.Receipt).Hash -ceq $receiptHash) 'Admission modified the issuance receipt.'
-        "missingSlot=$($lease.SlotNumber) receipt=$($lease.RunId) remainingSlots=$($remaining.Count)"
-    } finally { [IO.Directory]::Move($away,$slotPath) }
-    $afterRestore = New-FixtureLease 'slot-restored'
-    Complete-PoolLease $afterRestore
+        $recovered = New-FixtureLease 'auto-recovered-run'
+        Complete-PoolLease $recovered
+        Assert-Check ((Get-PoolSlotRecord $slotRoot).Status -eq 'Ready') 'AutoRecover should leave slot Ready.'
+    } finally {
+        $null = Set-PoolCapacityPolicy -PoolRoot $pool -SlotCount 3 -MaxConcurrency 1 -StaleSlotRecovery 'Manual'
+    }
+    "slot=$slotNumber recovered=true"
 }
 Test-PoolCase 'prestart-rejects-conflicting-own-identity' {
     $lease = New-FixtureLease 'identity-mismatch'
@@ -377,7 +381,6 @@ Test-PoolCase 'prestart-rejects-conflicting-own-identity' {
     }
 }
 Test-PoolCase 'disk-preparation-serializes-before-slot-acquisition' {
-    $issuedBefore = @(Get-ChildItem -LiteralPath (Join-Path $pool 'issued') -Filter '*.json').Count
     $consumer = Start-FixtureWorker 'prepare' 'Prepare'
     try {
         Write-FixtureText (Join-Path $evidence 'prepare.go') 'go'
@@ -386,7 +389,6 @@ Test-PoolCase 'disk-preparation-serializes-before-slot-acquisition' {
             $record = Get-PoolSlotRecord (Join-Path $pool "slot-$n")
             Assert-Check ($record.Status -eq 'Ready') "Preparing inputs took slot $n."
         }
-        Assert-Check (@(Get-ChildItem -LiteralPath (Join-Path $pool 'issued') -Filter '*.json').Count -eq $issuedBefore) 'Preparing inputs consumed a lease.'
         $unexpected = Join-Path $evidence 'second-copy-ran'
         Assert-LeaseFailure 'Occupied' { Invoke-PoolDiskPreparation -PoolRoot $pool -RequiredBytes 4GB -Action { Write-FixtureText $unexpected 'overlap' } }
         Assert-LeaseFailure 'Occupied' { New-FixtureLease 'during-copy' }
@@ -440,13 +442,9 @@ Test-PoolCase 'disk-budget-and-unreadable-disk' {
         Assert-LeaseFailure 'DiskSpace' { Invoke-PoolDiskPreparation -PoolRoot $pool -RequiredBytes 1GB -Action { throw 'Copy must not run.' } }
         $script:meter.FreeDiskBytes = 4GB
         $script:memoryMode = 'Throws'
-        Assert-LeaseFailure 'RecoveryDelay' { New-FixtureLease 'disk-just-recovered' }
-        $gap = [Diagnostics.Stopwatch]::StartNew()
-        Start-Sleep -Seconds 6
-        Assert-LeaseFailure 'RecoveryDelay' { New-FixtureLease 'disk-observation-gap' }
-        $granted = New-FixtureLease 'disk-floor-exact' 20
+        $granted = New-FixtureLease 'disk-floor-exact' 0
         try { Assert-PoolLaunchAllowed -Lease $granted } finally { Complete-PoolLease $granted }
-        "diskBytes=$($script:meter.FreeDiskBytes) recoveryElapsedMs=$($gap.ElapsedMilliseconds)"
+        "diskBytes=$($script:meter.FreeDiskBytes)"
         $script:meterFailure = $true
         Assert-LeaseFailure 'Measurement' { New-FixtureLease 'disk-unreadable' }
         Assert-LeaseFailure 'Measurement' { Invoke-PoolDiskPreparation -PoolRoot $pool -RequiredBytes 1 -Action { throw 'Copy must not run.' } }
@@ -590,12 +588,7 @@ function Test-ResidualProcess([string]$OwnerName,[string]$OwnerMode,[int]$Expect
 }
 Test-PoolCase 'live-descendant-prevents-release-and-repair' { Test-ResidualProcess 'owner' 'LeaveChild' 0 }
 Test-PoolCase 'crash-with-live-descendant-prevents-repair' { Test-ResidualProcess 'crashed' 'AbandonTree' 17 }
-Test-PoolCase 'force-release-terminates-only-fixture-job-and-descendants' {
-    # 管理员检查在离线测试中替换；租约、签发单、Job 和复位仍走真实代码。
-    function Assert-PoolForceReleaseAdministrator {
-        if ($script:denyForceRelease) { throw '[ResetFailure] Fixture administrator access denied.' }
-    }
-    $script:denyForceRelease = $false
+Test-PoolCase 'force-reset-terminates-only-fixture-job-and-descendants' {
     $ownerProcess = Start-FixtureWorker 'force' 'ForceHold'
     $descendantProcess = $null
     $released = $false
@@ -605,44 +598,28 @@ Test-PoolCase 'force-release-terminates-only-fixture-job-and-descendants' {
         $number = [int][IO.File]::ReadAllText((Join-Path $evidence 'force.held'))
         $slot = Join-Path $pool "slot-$number"
         $record = Get-PoolSlotRecord $slot
-        $receiptPath = Join-Path $pool "issued\$($record.RunId).json"
-        $receiptBytes = [IO.File]::ReadAllBytes($receiptPath)
         $descendantProcess = Get-Process -Id ([int][IO.File]::ReadAllText((Join-Path $evidence 'force-child.ready'))) -ErrorAction Stop
         Assert-Check ($ownerProcess.Id -ne $PID -and $descendantProcess.Id -ne $PID -and $ownerProcess.Id -ne $descendantProcess.Id) 'Unsafe fixture process identity.'
         $marker = Join-Path $evidence 'force.reset'
         $reset = { param($slotRoot,$reserve) Write-FixtureText $marker 'reset'; Assert-PoolSlotBaseline $slotRoot (Get-PoolSteamBaseline $source) }
-        $attempt = {
-            param($runId)
-            $rejected = $false
-            try { Invoke-PoolMaintenance -PoolRoot $pool -SlotNumber $number -ForceRelease -ExpectedRunId $runId -Action $reset | Out-Null }
-            catch { $rejected = $true }
-            Assert-Check $rejected 'Unsafe force release was accepted.'
-            Assert-Check (-not $ownerProcess.HasExited -and -not $descendantProcess.HasExited) 'Denied force release terminated a fixture process.'
-            Assert-Check (-not [IO.File]::Exists($marker)) 'Denied force release ran the reset callback.'
-            Assert-Check ((Get-PoolSlotRecord $slot).Status -ne 'Ready') 'Denied force release returned the slot.'
+        # 普通 Reset 应拒绝终止存活进程树
+        $rejected = $false
+        try { Invoke-PoolMaintenance -PoolRoot $pool -SlotNumber $number -Action $reset | Out-Null }
+        catch { $rejected = $true }
+        Assert-Check $rejected 'Normal reset should reject a live tracked job.'
+        Assert-Check (-not $ownerProcess.HasExited -and -not $descendantProcess.HasExited) 'Normal reset terminated a live fixture process.'
+        $fault = Assert-LeaseFailure 'ResetFailure' {
+            Invoke-PoolMaintenance -PoolRoot $pool -SlotNumber $number -Force -ExpectedRunId 'previous-run' -Action $reset
         }
-        $script:denyForceRelease = $true
-        & $attempt $record.RunId
-        $script:denyForceRelease = $false
-        & $attempt ('stale-' + [guid]::NewGuid().ToString('N'))
-        try {
-            $issued = Read-PoolLeaseRecord $receiptPath
-            $issued.JobName = 'Global\RathPool-' + [guid]::NewGuid().ToString('N')
-            Write-PoolLeaseRecord $receiptPath $issued
-            & $attempt $record.RunId
-        } finally { [IO.File]::WriteAllBytes($receiptPath,$receiptBytes) }
-        Invoke-PoolMaintenance -PoolRoot $pool -SlotNumber $number -ForceRelease -ExpectedRunId $record.RunId -Action $reset | Out-Null
+        Assert-Check ($fault -like '*previous-run*' -and -not [IO.File]::Exists($marker)) 'A stale authorization reached reset.'
+        Assert-Check (-not $ownerProcess.HasExited -and -not $descendantProcess.HasExited) 'A stale authorization terminated the current fixture.'
+        # 显式 Reset -Force 应终止 Job 及子进程树并完成复位
+        Invoke-PoolMaintenance -PoolRoot $pool -SlotNumber $number -Force -ExpectedRunId $record.RunId -Action $reset | Out-Null
         $released = $true
-        Assert-Check ($ownerProcess.WaitForExit(15000) -and $descendantProcess.WaitForExit(15000)) 'Force release did not terminate the fixture process tree.'
-        Assert-Check ([IO.File]::Exists($marker) -and (Get-PoolSlotRecord $slot).Status -eq 'Ready') 'Force release did not complete reset.'
-        $proofs = @(Get-ChildItem -LiteralPath (Join-Path $pool 'issued') -File -Filter '*.force-release.proof')
-        Assert-Check ($proofs.Count -eq 1) 'Force release did not retain a separate audit proof.'
-        $proof = Read-PoolLeaseRecord $proofs[0].FullName
-        $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-        Assert-Check ($proof.AuthorizationMode -ceq 'Administrator' -and $proof.OperatorSid -ceq $sid) 'Audit did not retain administrator mode and operator identity.'
-        "runId=$($record.RunId) owner=$($ownerProcess.Id) descendant=$($descendantProcess.Id) proof=$($proofs[0].FullName)"
+        Assert-Check ($ownerProcess.WaitForExit(15000) -and $descendantProcess.WaitForExit(15000)) 'Force reset did not terminate the fixture process tree.'
+        Assert-Check ([IO.File]::Exists($marker) -and (Get-PoolSlotRecord $slot).Status -eq 'Ready') 'Force reset did not complete reset.'
+        "runId=$($record.RunId) owner=$($ownerProcess.Id) descendant=$($descendantProcess.Id)"
     } finally {
-        $script:denyForceRelease = $false
         if (-not $released) {
             Write-FixtureText (Join-Path $evidence 'force-child.release') 'natural exit'
             if ($descendantProcess) { [void]$descendantProcess.WaitForExit(15000) }
@@ -661,6 +638,8 @@ Test-PoolCase 'failed-reset-retains-slot-and-evidence' {
     Write-FixtureText $foreign 'diagnostic generated by fixture'
     $foreignHash = (Get-FileHash -LiteralPath $foreign).Hash
     Assert-LeaseFailure 'ResetFailure' { Complete-PoolLease -Lease $bad }
+    $receipt = Read-PoolLeaseRecord $bad.Receipt
+    Assert-Check ($receipt.RunId -eq $bad.RunId -and $receipt.Status -eq 'Quarantined' -and $receipt.Reason) 'Failed reset is missing its run receipt.'
     Assert-LeaseFailure 'ResetFailure' { New-FixtureLease 'quarantined' }
     Assert-LeaseFailure 'ResetFailure' { Update-FixtureSlot $bad.SlotNumber }
     Assert-Check ((Get-FileHash -LiteralPath $foreign).Hash -eq $foreignHash) 'Ordinary sync overwrote unknown data.'

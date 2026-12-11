@@ -29,7 +29,7 @@ internal static class Program
             repo = paths.RepoRoot;
             if (!File.Exists(paths.Within(repo, "launcher/run-tests.ps1"))) throw new ArgumentException("未找到 Harness 仓库，请使用 --repo 指定。");
             using var automation = new AutomationService(repo, paths);
-            var server = new StdioServer(new ToolCatalog(automation));
+            using var server = new StdioServer(new ToolCatalog(automation));
             using var input = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false, true), false);
             await using var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
             // 标准输出由协议写入器独占，诊断和未捕获异常只写标准错误。
@@ -44,12 +44,12 @@ internal static class Program
     }
 }
 
-internal sealed class StdioServer(ToolCatalog catalog)
+internal sealed class StdioServer(ToolCatalog catalog) : IDisposable
 {
     private const int MaximumFrameCharacters = 2 * 1024 * 1024;
     private static readonly JsonElement Empty = JsonSerializer.SerializeToElement(new { });
-    private bool initialized;
-    private bool ready;
+    private volatile bool initialized;
+    private volatile bool ready;
     private readonly SemaphoreSlim writer = new(1, 1);
     private readonly ConcurrentDictionary<string, PendingRequest> pending = new();
     private sealed class PendingRequest
@@ -76,10 +76,19 @@ internal sealed class StdioServer(ToolCatalog catalog)
                     if (oversized) await WriteAsync(output, Error(null, -32700, "协议帧超过 2 Mi 字符上限。"));
                     else
                     {
-                        if (active.Count >= 32) await Task.WhenAny(active);
-                        foreach (Task completed in active.Where(task => task.IsCompleted)) await completed;
-                        active.RemoveAll(task => task.IsCompleted);
-                        active.Add(HandleAsync(frame.ToString().TrimEnd('\r'), output));
+                        string payload = frame.ToString().TrimEnd('\r');
+                        // 握手阶段顺序执行，避免 initialize / notifications/initialized 与首批请求并发竞态。
+                        if (!ready)
+                        {
+                            await HandleAsync(payload, output);
+                        }
+                        else
+                        {
+                            if (active.Count >= 32) await Task.WhenAny(active);
+                            foreach (Task completed in active.Where(task => task.IsCompleted)) await completed;
+                            active.RemoveAll(task => task.IsCompleted);
+                            active.Add(HandleAsync(payload, output));
+                        }
                     }
                     frame.Clear();
                     oversized = false;
@@ -127,7 +136,7 @@ internal sealed class StdioServer(ToolCatalog catalog)
                     throw new RpcException(-32600, "请求需要 jsonrpc=2.0 与 method。");
                 notification = id is null;
                 string method = methodValue.GetString()!;
-                JsonElement parameters = request.TryGetProperty("params", out JsonElement provided) ? provided : Empty;
+                JsonElement parameters = request.TryGetProperty("params", out JsonElement provided) && provided.ValueKind != JsonValueKind.Null ? provided : Empty;
                 if (parameters.ValueKind != JsonValueKind.Object) throw new RpcException(-32602, "params 必须为对象。");
                 if (notification)
                 {
@@ -167,7 +176,9 @@ internal sealed class StdioServer(ToolCatalog catalog)
                     case "ping": result = new { }; break;
                     case "tools/list":
                         RequireReady();
-                        if (parameters.TryGetProperty("cursor", out _)) throw new RpcException(-32602, "固定工具清单不接受分页游标。");
+                        if (parameters.TryGetProperty("cursor", out JsonElement cursor) && cursor.ValueKind != JsonValueKind.Null &&
+                            !(cursor.ValueKind == JsonValueKind.String && string.IsNullOrEmpty(cursor.GetString())))
+                            throw new RpcException(-32602, "固定工具清单不接受分页游标。");
                         result = catalog.List();
                         break;
                     case "tools/call":
@@ -178,7 +189,8 @@ internal sealed class StdioServer(ToolCatalog catalog)
                             toolName == "harness_warm_session_control" && parameters.TryGetProperty("arguments", out JsonElement control) &&
                             control.ValueKind == JsonValueKind.Object && control.TryGetProperty("command", out JsonElement command) &&
                             command.ValueKind == JsonValueKind.String && command.GetString() == "status";
-                        result = await catalog.CallAsync(toolName, parameters.TryGetProperty("arguments", out JsonElement arguments) ? arguments : Empty, running.Cancellation.Token);
+                        JsonElement callArgs = parameters.TryGetProperty("arguments", out JsonElement arguments) && arguments.ValueKind != JsonValueKind.Null ? arguments : Empty;
+                        result = await catalog.CallAsync(toolName, callArgs, running.Cancellation.Token);
                         break;
                     default: throw new RpcException(-32601, "不支持的方法：" + method);
                 }
@@ -234,4 +246,6 @@ internal sealed class StdioServer(ToolCatalog catalog)
         }
         finally { writer.Release(); }
     }
+
+    public void Dispose() => writer.Dispose();
 }

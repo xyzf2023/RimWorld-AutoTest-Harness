@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [switch]$SelfContained,
     [ValidateSet('win-x64', 'win-arm64')]

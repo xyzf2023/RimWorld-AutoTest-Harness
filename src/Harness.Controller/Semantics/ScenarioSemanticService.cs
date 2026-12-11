@@ -180,10 +180,10 @@ namespace RimWorldAutoTestHarness.Controller.Semantics
             IGameRuntime runtime,
             CancellationToken cancellationToken)
         {
-            DateTime deadlineUtc = DateTime.UtcNow + LoadVisualReadyTimeout;
+            System.Diagnostics.Stopwatch elapsed = System.Diagnostics.Stopwatch.StartNew();
             JsonObject lastState = null;
 
-            while (DateTime.UtcNow < deadlineUtc)
+            while (elapsed.Elapsed < LoadVisualReadyTimeout)
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
@@ -238,7 +238,7 @@ namespace RimWorldAutoTestHarness.Controller.Semantics
             if (!SemanticJson.IsSaveNameSafe(saveName))
             {
                 throw new ArgumentException(
-                    "--name must contain only letters, digits, '_' or '-' (no paths or separators).");
+                    "--save-name must contain only letters, digits, '_' or '-' (no paths or separators).");
             }
         }
 

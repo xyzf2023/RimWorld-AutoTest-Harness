@@ -31,8 +31,10 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans.Steps
             if (right is JsonValue) right = FromJson((JsonValue)right);
             if (left == null || right == null) return left == right;
 
-            if (left is JsonObject && right is JsonObject)
-                return string.Equals(((JsonObject)left).ToJsonString(), ((JsonObject)right).ToJsonString(), StringComparison.Ordinal);
+            if (left is JsonObject leftObj && right is JsonObject rightObj)
+                return JsonObjectEqual(leftObj, rightObj);
+            if (left is JsonArray leftArr && right is JsonArray rightArr)
+                return JsonArrayEqual(leftArr, rightArr);
             if (left is long && right is long) return (long)left == (long)right;
             if (left is double && right is double) return (double)left == (double)right;
             if (left is long && right is double) return LongDoubleEqual((long)left, (double)right);
@@ -41,6 +43,27 @@ namespace RimWorldAutoTestHarness.Controller.TestPlans.Steps
             if (left is string && right is string) return string.Equals((string)left, (string)right, StringComparison.Ordinal);
             if (left.GetType() != right.GetType()) return false;
             return left.Equals(right);
+        }
+
+        private static bool JsonArrayEqual(JsonArray left, JsonArray right)
+        {
+            if (left.Count != right.Count) return false;
+            for (int i = 0; i < left.Count; i++)
+            {
+                if (!Equal(left[i], right[i])) return false;
+            }
+            return true;
+        }
+
+        private static bool JsonObjectEqual(JsonObject left, JsonObject right)
+        {
+            if (left.Count != right.Count) return false;
+            foreach (var entry in left.Members)
+            {
+                if (!right.TryGet(entry.Key, out JsonValue other) || !Equal(entry.Value, other))
+                    return false;
+            }
+            return true;
         }
 
         internal static string Describe(object value)

@@ -5,13 +5,24 @@ function Get-HarnessRuntimeModePath {
     return Join-Path (Get-HarnessRecordsRoot) 'runtime-mode.json'
 }
 
-function Get-HarnessDefaultLightweightDataRoot {
+function Get-HarnessLightweightDataRoot($Binding, [string]$ConfiguredRoot) {
+    $base = $Binding.DataRoot
     if ($env:RATH_DATA_ROOT) {
-        $base = Get-HarnessLocalDirectoryPath $env:RATH_DATA_ROOT
-        return [IO.Path]::Combine($base, 'lightweight')
+        # 临时目录只能在已绑定的数据树内隔离任务，卷校验仍使用本机绑定记录。
+        $base = Get-HarnessDataPath ($env:RATH_DATA_ROOT.Replace('/', '\'))
+        if (-not ($base + '\').StartsWith($Binding.DataRoot + '\', [StringComparison]::OrdinalIgnoreCase)) {
+            throw '[Storage] 测试已暂停，轻量模式的 RATH_DATA_ROOT 必须位于已绑定的测试目录内。'
+        }
     }
-    $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
-    return [IO.Path]::Combine($repo, 'runs', 'lightweight')
+    $root = if ([string]::IsNullOrWhiteSpace($ConfiguredRoot)) { [IO.Path]::Combine($base, 'lightweight') }
+        else { Get-HarnessDataPath ($ConfiguredRoot.Replace('/', '\')) }
+    $pool = [IO.Path]::Combine($Binding.RunsRoot, 'game-pool')
+    if (-not $root.StartsWith($base + '\', [StringComparison]::OrdinalIgnoreCase) -or
+        ($root + '\').StartsWith($pool + '\', [StringComparison]::OrdinalIgnoreCase) -or
+        ($pool + '\').StartsWith($root + '\', [StringComparison]::OrdinalIgnoreCase)) {
+        throw '[Storage] 测试已暂停，轻量数据目录必须位于已绑定的测试目录内且与标准游戏池隔离。可通过 configure-mode.ps1 -Mode Lightweight -ClearDataRoot 恢复默认路径。'
+    }
+    return $root
 }
 
 function Get-HarnessRuntimeModeConfiguration {
@@ -94,28 +105,26 @@ function Resolve-HarnessRimWorldPath {
     return ''
 }
 
+function Get-HarnessLightweightLeaseRoot($Binding) {
+    # 互斥锁与活跃租约固定到绑定根目录级别，避免 RATH_DATA_ROOT 子目录覆盖绕过单进程约束。
+    return [IO.Path]::Combine($Binding.DataRoot, 'lightweight')
+}
+
 function Get-HarnessLightweightStorageConfiguration {
     $config = Get-HarnessRuntimeModeConfiguration
-    $dataRoot = if (-not [string]::IsNullOrWhiteSpace($config.LightweightDataRoot)) {
-        Get-HarnessLocalDirectoryPath $config.LightweightDataRoot
-    } else {
-        Get-HarnessDefaultLightweightDataRoot
-    }
-    Assert-HarnessStoragePath $dataRoot
-    if ([IO.File]::Exists($dataRoot)) {
-        throw "[Lightweight] 轻量数据目录被文件占用：$dataRoot"
-    }
+    $binding = Get-HarnessStorageConfiguration -RequireBinding
+    $dataRoot = Get-HarnessLightweightDataRoot $binding $config.LightweightDataRoot
     $runsRoot = [IO.Path]::Combine($dataRoot, 'runs')
+    $leaseRoot = Get-HarnessLightweightLeaseRoot $binding
     return [pscustomobject]@{
         Mode            = 'Lightweight'
         DataRoot        = $dataRoot
         RunsRoot        = $runsRoot
         RecordsRoot     = (Get-HarnessRecordsRoot)
-        LockPath        = [IO.Path]::Combine($dataRoot, 'lightweight.lock')
-        ActivePath      = [IO.Path]::Combine($dataRoot, 'lightweight-active.json')
+        LockPath        = [IO.Path]::Combine($leaseRoot, 'lightweight.lock')
+        ActivePath      = [IO.Path]::Combine($leaseRoot, 'lightweight-active.json')
         MaxRetainedRuns = $config.MaxRetainedRuns
-        VolumeId        = ''
-        StoreId         = 'lightweight:' + $dataRoot.ToLowerInvariant()
+        Binding         = $binding
     }
 }
 
@@ -123,9 +132,10 @@ function Assert-HarnessModeStorageOnline {
     param($Configuration)
 
     if ($null -ne $Configuration -and $Configuration.PSObject.Properties['Mode'] -and $Configuration.Mode -eq 'Lightweight') {
-        $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($Configuration.DataRoot))
-        if (-not $drive.IsReady) {
-            throw "[Lightweight] 轻量数据目录所在磁盘不可用：$($Configuration.DataRoot)"
+        Assert-HarnessStorageOnline $Configuration.Binding
+        Assert-HarnessStoragePath $Configuration.RunsRoot
+        foreach ($directory in @($Configuration.DataRoot, $Configuration.RunsRoot)) {
+            if ([IO.File]::Exists($directory)) { throw "[Storage] 测试已暂停，轻量数据路径已被文件占用：$directory" }
         }
         return
     }
@@ -155,18 +165,21 @@ function Get-HarnessModeRunsRoot {
 
     $storage = Get-HarnessLightweightStorageConfiguration
     Assert-HarnessModeStorageOnline $storage
-    Assert-HarnessStoragePath $storage.RunsRoot
     if (-not $ReadOnly) {
-        $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($storage.DataRoot))
-        # 轻量模式不复制游戏本体和 MOD，仅要求至少 256 MiB 剩余空间用于日志、配置与结果。
-        if ($drive.AvailableFreeSpace -lt 256MB) {
-            throw "[Lightweight] 所在磁盘可用空间不足（至少需要 256 MiB）：$($drive.Name)"
-        }
+        Assert-HarnessLightweightStorageWritable $storage
         [void][IO.Directory]::CreateDirectory($storage.RunsRoot)
-        Assert-HarnessStorageWritable $storage.RunsRoot
-        Assert-HarnessStorageWritable $storage.RecordsRoot
     }
     return $storage.RunsRoot
+}
+
+function Assert-HarnessLightweightStorageWritable($Storage) {
+    $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($Storage.DataRoot))
+    # 轻量模式不复制游戏本体和 MOD，至少为日志、配置与结果保留 256 MiB。
+    if ($drive.AvailableFreeSpace -lt 256MB) {
+        throw "[Storage] 测试已暂停，轻量模式至少需要 256 MiB 可用空间：$($drive.Name)"
+    }
+    Assert-HarnessStorageWritable $Storage.RunsRoot
+    Assert-HarnessStorageWritable $Storage.RecordsRoot
 }
 
 function Get-LightweightGameInfo {
@@ -254,7 +267,9 @@ function Initialize-LightweightOfflineMods {
             throw "[Lightweight] MOD 目录不存在：$targetPath"
         }
         $linkPath = Join-Path $modsDir $package.LinkName
-        [void](New-Item -Path $modsDir -Name $package.LinkName -Target $targetPath -ItemType Junction -ErrorAction Stop)
+        # Windows PowerShell 5.1 会对 New-Item -Target 执行通配符展开，含 [MAP] 等方括号的 MOD 目录名必须先转义。
+        $junctionTarget = if ($PSVersionTable.PSVersion.Major -lt 6) { [Management.Automation.WildcardPattern]::Escape($targetPath) } else { $targetPath }
+        [void](New-Item -Path $modsDir -Name $package.LinkName -Target $junctionTarget -ItemType Junction -ErrorAction Stop)
         [void]$evidence.Add([ordered]@{
             packageId  = $package.PackageId
             kind       = $package.Kind
@@ -369,41 +384,81 @@ function Remove-LightweightDirectorySafely {
 function Test-LightweightProcessAlive {
     param(
         [int]$ProcessId,
-        [string]$StartTimeUtc
+        $StartTimeUtc
     )
 
     if ($ProcessId -le 0) { return $false }
-    $proc = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
-    if ($null -eq $proc) { return $false }
-    if ([string]::IsNullOrWhiteSpace($StartTimeUtc)) { return $true }
     try {
-        $expected = [DateTime]::Parse($StartTimeUtc, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToUniversalTime()
-        $actual = $proc.StartTime.ToUniversalTime()
-        return ([Math]::Abs(($actual - $expected).TotalSeconds) -le 2.0)
-    } catch {
-        return $false
+        $proc = [Diagnostics.Process]::GetProcessById($ProcessId)
+    } catch [ArgumentException] { return $false }
+    catch [InvalidOperationException] { return $false }
+    try {
+        if ($proc.HasExited) { return $false }
+        if ([string]::IsNullOrWhiteSpace([string]$StartTimeUtc)) { return $true }
+        # PowerShell 7 可以自动将 JSON 的 ISO 时间转换为 DateTime。
+        $expected = if ($StartTimeUtc -is [datetime]) { $StartTimeUtc.ToUniversalTime() } else {
+            [DateTime]::Parse($StartTimeUtc, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToUniversalTime()
+        }
+        return ([Math]::Abs(($proc.StartTime.ToUniversalTime() - $expected).TotalSeconds) -le 2.0)
+    } catch [InvalidOperationException] { return $false }
+    catch {
+        # 读取启动时间遇权限或瞬态异常时按保守策略视为存活，避免误清理正在运行的轻量目录。
+        return $true
     }
+    finally { $proc.Dispose() }
 }
 
 function Get-LightweightActiveRecord {
-    param([string]$ActivePath)
+    param([string]$ActivePath, [switch]$RequireReadable)
 
-    if ([string]::IsNullOrWhiteSpace($ActivePath) -or -not [IO.File]::Exists($ActivePath)) { return $null }
+    if ([string]::IsNullOrWhiteSpace($ActivePath)) { return $null }
     try {
-        $record = [IO.File]::ReadAllText($ActivePath, [Text.UTF8Encoding]::new($false)) | ConvertFrom-Json -ErrorAction Stop
-        $workerAlive = Test-LightweightProcessAlive -ProcessId ([int]$record.workerPid) -StartTimeUtc ([string]$record.workerStartTimeUtc)
+        Assert-HarnessStoragePath $ActivePath
+        try {
+            $stream = [IO.File]::Open($ActivePath, 'Open', 'Read', ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+        } catch [IO.FileNotFoundException] { return $null }
+          catch [IO.DirectoryNotFoundException] { return $null }
+        try {
+            $reader = [IO.StreamReader]::new($stream, [Text.Encoding]::UTF8)
+            try { $record = $reader.ReadToEnd() | ConvertFrom-Json -ErrorAction Stop }
+            finally { $reader.Dispose() }
+        } finally { $stream.Dispose() }
+        $workerPid = 0
         $gamePid = 0
-        $gameStart = ''
-        if ($record.PSObject.Properties['gamePid'] -and $null -ne $record.gamePid) { $gamePid = [int]$record.gamePid }
-        if ($record.PSObject.Properties['gameStartTimeUtc'] -and $null -ne $record.gameStartTimeUtc) { $gameStart = [string]$record.gameStartTimeUtc }
-        $gameAlive = Test-LightweightProcessAlive -ProcessId $gamePid -StartTimeUtc $gameStart
+        if ($record.schema -ne 1 -or $record.executionMode -cne 'Lightweight' -or
+            [string]$record.runId -cnotmatch '^\d{8}-\d{6}-[a-f0-9]{6}$' -or
+            -not [int]::TryParse([string]$record.workerPid, [ref]$workerPid) -or $workerPid -le 0 -or
+            -not [int]::TryParse([string]$record.gamePid, [ref]$gamePid) -or $gamePid -lt 0) {
+            throw '租约标识或进程字段无效。'
+        }
+        # 旧版使用会话内 Job，登记游戏 PID 后也可能没有写回 jobName。
+        $localJobName = "Local\RathLightweight-$($record.runId)"
+        $globalJobName = "Global\RathLightweight-$($record.runId)"
+        $jobName = if ($record.PSObject.Properties['jobName']) { [string]$record.jobName } else { $localJobName }
+        if ($jobName -cnotin $localJobName, $globalJobName) {
+            throw '租约与 Job 标识不匹配。'
+        }
+        $workerAlive = Test-LightweightProcessAlive -ProcessId $workerPid -StartTimeUtc $record.workerStartTimeUtc
+        $gameAlive = Test-LightweightProcessAlive -ProcessId $gamePid -StartTimeUtc $record.gameStartTimeUtc
+        $jobAlive = $false
+        if (-not $workerAlive -and -not $gameAlive) {
+            Initialize-HarnessNative
+            $job = [RathPool.WindowsJob]::Find($jobName)
+            if ($null -ne $job) {
+                try { $jobAlive = $job.ActiveCount() -gt 0 }
+                finally { $job.Dispose() }
+            }
+        }
         return [pscustomobject]@{
             Record      = $record
             WorkerAlive = $workerAlive
             GameAlive   = $gameAlive
-            IsAlive     = ($workerAlive -or $gameAlive)
+            IsAlive     = ($workerAlive -or $gameAlive -or $jobAlive)
         }
     } catch {
+        if ($RequireReadable) {
+            throw "[Lightweight] 无法核实上一轮租约，已保留记录 $ActivePath。$($_.Exception.Message) 如确认相关启动器与游戏进程均已退出，可手动删除该文件后重试。"
+        }
         return $null
     }
 }
@@ -420,7 +475,7 @@ function Get-ProtectedLightweightRunIds {
         [void]$protected.Add($PreserveRunId)
     }
 
-    $active = Get-LightweightActiveRecord -ActivePath $ActivePath
+    $active = Get-LightweightActiveRecord -ActivePath $ActivePath -RequireReadable
     if ($null -ne $active -and $active.IsAlive -and $active.Record.PSObject.Properties['runId']) {
         [void]$protected.Add([string]$active.Record.runId)
     }
@@ -446,7 +501,7 @@ function Get-ProtectedLightweightRunIds {
                 $sessionPid = [int]$session.processId
             }
             $sessionStart = if ($session.PSObject.Properties['processStartTimeUtc'] -and $null -ne $session.processStartTimeUtc) {
-                [string]$session.processStartTimeUtc
+                $session.processStartTimeUtc
             } else { '' }
             if ($sessionPid -gt 0 -and (Test-LightweightProcessAlive -ProcessId $sessionPid -StartTimeUtc $sessionStart)) {
                 foreach ($dirProp in @('launcherRunDirectory', 'runDirectory')) {
@@ -462,7 +517,13 @@ function Get-ProtectedLightweightRunIds {
             # 忽略损坏的旧清单，避免阻塞清理。
         }
     }
-    return $protected
+    return ,$protected
+}
+
+function Open-LightweightRunPin([string]$RunDirectory) {
+    $path = Join-Path $RunDirectory 'LightweightRun.lock'
+    Assert-HarnessStoragePath $path
+    return [IO.File]::Open($path, 'OpenOrCreate', 'ReadWrite', 'ReadWrite')
 }
 
 function Invoke-LightweightRunCleanup {
@@ -481,18 +542,30 @@ function Invoke-LightweightRunCleanup {
 
     if ($runDirs.Count -le $MaxRetainedRuns) { return 0 }
 
-    # 先统计当前存在的受保护目录数量，使其优先计入保留配额，避免总目录数超出上限。
-    $protectedCount = 0
-    foreach ($dir in $runDirs) {
-        if ($protected.Contains($dir.Name)) { $protectedCount++ }
-    }
-    $remainingQuota = [Math]::Max(0, $MaxRetainedRuns - $protectedCount)
-
-    $removed = 0
-    foreach ($dir in $runDirs) {
-        if ($protected.Contains($dir.Name)) {
+    # 只有已结束且请求进程和工作进程均不再写入的轮次才可回收。
+    $eligible = @(foreach ($dir in $runDirs) {
+        if ($protected.Contains($dir.Name)) { continue }
+        try {
+            Assert-HarnessStoragePath $dir.FullName
+            $summary = Read-HarnessRunSummary $dir.Name
+            if ($summary.status -notin 'Completed','Failed','Blocked' -or
+                $summary.evidence -cne "lightweight/runs/$($dir.Name)") { continue }
+            $pinPath = Join-Path $dir.FullName 'LightweightRun.lock'
+            Assert-HarnessStoragePath $pinPath
+            if ([IO.File]::Exists($pinPath)) {
+                $probe = [IO.File]::Open($pinPath, 'Open', 'ReadWrite', 'None')
+                $probe.Dispose()
+            }
+            $dir
+        } catch {
+            # 保留仍占用的目录和缺少可信摘要的目录。
             continue
         }
+    })
+    $remainingQuota = [Math]::Max(0, $MaxRetainedRuns - ($runDirs.Count - $eligible.Count))
+
+    $removed = 0
+    foreach ($dir in $eligible) {
         if ($remainingQuota -gt 0) {
             $remainingQuota--
             continue
@@ -510,16 +583,30 @@ function Invoke-LightweightRunCleanup {
 function Enter-LightweightLease {
     param(
         [Parameter(Mandatory)]$Storage,
-        [Parameter(Mandatory)][string]$RunId,
+        [Parameter(Mandatory)][ValidatePattern('^\d{8}-\d{6}-[a-f0-9]{6}$')][string]$RunId,
         [Parameter(Mandatory)][string]$SteamGamePath,
         [int]$TimeoutSeconds = 120,
         [string]$CancelFile = ''
     )
 
+    Assert-HarnessModeStorageOnline $Storage
+    $leaseDir = [IO.Path]::GetDirectoryName($Storage.LockPath)
+    $legacyRoots = @(Join-Path (Split-Path (Get-HarnessRecordsRoot -Binding) -Parent) 'lightweight')
+    if (-not $Storage.DataRoot.Equals($leaseDir, [StringComparison]::OrdinalIgnoreCase)) {
+        $legacyRoots += $Storage.DataRoot
+    }
+    foreach ($legacyRoot in ($legacyRoots | Select-Object -Unique)) {
+        $legacyActivity = Get-LightweightRootActivity $legacyRoot
+        if ($legacyActivity) { throw "[Occupied] $legacyActivity" }
+    }
+    Assert-HarnessLightweightStorageWritable $Storage
     [void][IO.Directory]::CreateDirectory($Storage.DataRoot)
+    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($Storage.LockPath))
     $deadline = [DateTime]::UtcNow.AddSeconds([Math]::Max(0, $TimeoutSeconds))
     $lockStream = $null
     while ($null -eq $lockStream) {
+        Assert-HarnessModeStorageOnline $Storage
+        Assert-HarnessStoragePath $Storage.LockPath
         if ($CancelFile -and [IO.File]::Exists($CancelFile)) {
             throw '[Cancelled] 轻量模式在等待互斥锁期间被取消。'
         }
@@ -540,11 +627,18 @@ function Enter-LightweightLease {
     }
 
     $job = $null
-    $jobName = "Local\RathLightweight-$RunId"
+    $jobName = "Global\RathLightweight-$RunId"
     try {
-        [void](Initialize-HarnessNative)
+        Assert-HarnessModeStorageOnline $Storage
+        Assert-HarnessLightweightStorageWritable $Storage
+        $previous = Get-LightweightActiveRecord -ActivePath $Storage.ActivePath -RequireReadable
+        if ($null -ne $previous -and $previous.IsAlive) {
+            throw "[Occupied] 轻量模式上一轮仍有存活进程（RunId=$($previous.Record.runId)，WorkerPid=$($previous.Record.workerPid)，GamePid=$($previous.Record.gamePid)）。请等待该进程树退出后重试。"
+        }
+        Initialize-HarnessNative
         $job = [RathPool.WindowsJob]::Begin($jobName)
         $self = [Diagnostics.Process]::GetCurrentProcess()
+        $startedAtUtc = [DateTime]::UtcNow.ToString('o')
         $activePayload = [ordered]@{
             schema             = 1
             executionMode      = 'Lightweight'
@@ -555,9 +649,9 @@ function Enter-LightweightLease {
             gamePid            = 0
             gameStartTimeUtc   = ''
             steamGamePath      = $SteamGamePath
-            startedAtUtc       = [DateTime]::UtcNow.ToString('o')
+            startedAtUtc       = $startedAtUtc
         }
-        [IO.File]::WriteAllText($Storage.ActivePath, ($activePayload | ConvertTo-Json -Depth 4), [Text.UTF8Encoding]::new($false))
+        Write-LightweightActiveAtomic -Path $Storage.ActivePath -Payload $activePayload
     } catch {
         if ($null -ne $job) { try { $job.Dispose() } catch { } }
         $lockStream.Dispose()
@@ -567,6 +661,8 @@ function Enter-LightweightLease {
     return [pscustomobject]@{
         Mode          = 'Lightweight'
         RunId         = $RunId
+        JobName       = $jobName
+        StartedAtUtc  = $startedAtUtc
         Storage       = $Storage
         LockStream    = $lockStream
         Job           = $job
@@ -576,48 +672,70 @@ function Enter-LightweightLease {
     }
 }
 
+function Write-LightweightActiveAtomic {
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [Parameter(Mandatory)]$Payload
+    )
+
+    $tmp = "$Path.$([guid]::NewGuid().ToString('N')).tmp"
+    [IO.File]::WriteAllText($tmp, ($Payload | ConvertTo-Json -Depth 4), [Text.UTF8Encoding]::new($false))
+    try {
+        if ([IO.File]::Exists($Path)) {
+            [IO.File]::Replace($tmp, $Path, [NullString]::Value, $true)
+        } else {
+            [IO.File]::Move($tmp, $Path)
+        }
+    } finally {
+        if ([IO.File]::Exists($tmp)) { try { [IO.File]::Delete($tmp) } catch { } }
+    }
+}
+
 function Register-LightweightLeaseProcess {
     param(
         [Parameter(Mandatory)]$Lease,
         [Parameter(Mandatory)][Diagnostics.Process]$Process
     )
 
-    if ($null -ne $Lease.Job) {
-        try {
-            if (-not $Lease.Job.ContainsProcess($Process)) {
-                $Lease.Job.AssignProcess($Process)
-            }
-        } catch { }
-    }
     $Lease.GamePid = $Process.Id
     $Lease.GameStartUtc = $Process.StartTime.ToUniversalTime().ToString('o')
+    Assert-HarnessModeStorageOnline $Lease.Storage
     $self = [Diagnostics.Process]::GetCurrentProcess()
     $activePayload = [ordered]@{
         schema             = 1
         executionMode      = 'Lightweight'
         runId              = $Lease.RunId
+        jobName            = $Lease.JobName
         workerPid          = $self.Id
         workerStartTimeUtc = $self.StartTime.ToUniversalTime().ToString('o')
         gamePid            = $Lease.GamePid
         gameStartTimeUtc   = $Lease.GameStartUtc
         steamGamePath      = $Lease.SteamGamePath
-        startedAtUtc       = [DateTime]::UtcNow.ToString('o')
+        startedAtUtc       = $Lease.StartedAtUtc
     }
-    [IO.File]::WriteAllText($Lease.Storage.ActivePath, ($activePayload | ConvertTo-Json -Depth 4), [Text.UTF8Encoding]::new($false))
+    Write-LightweightActiveAtomic -Path $Lease.Storage.ActivePath -Payload $activePayload
+    # 先保留 PID 身份，再要求 Job 登记成功，确保失败退出后仍能阻止第二轮。
+    if (-not $Lease.Job.ContainsProcess($Process)) {
+        $Lease.Job.AssignProcess($Process)
+    }
 }
 
 function Complete-LightweightLease {
     param([Parameter(Mandatory)]$Lease)
 
     try {
+        Wait-HarnessJobDescendants -Job $Lease.Job -JobName $Lease.JobName
+        if (Test-LightweightProcessAlive -ProcessId $Lease.GamePid -StartTimeUtc $Lease.GameStartUtc) {
+            throw "[Lightweight] 游戏进程 PID $($Lease.GamePid) 尚未退出，保留 $($Lease.RunId) 的租约记录。"
+        }
+        Assert-HarnessModeStorageOnline $Lease.Storage
+        Assert-HarnessStoragePath $Lease.Storage.ActivePath
+        [IO.File]::Delete($Lease.Storage.ActivePath)
+    } finally {
         if ($null -ne $Lease.Job) {
-            try { $Lease.Job.Dispose() } catch { }
+            $Lease.Job.Dispose()
             $Lease.Job = $null
         }
-        if ([IO.File]::Exists($Lease.Storage.ActivePath)) {
-            try { [IO.File]::Delete($Lease.Storage.ActivePath) } catch { }
-        }
-    } finally {
         if ($null -ne $Lease.LockStream) {
             try { $Lease.LockStream.Dispose() } catch { }
             $Lease.LockStream = $null
@@ -625,20 +743,41 @@ function Complete-LightweightLease {
     }
 }
 
-function Test-HarnessActiveExecutionForModeSwitch {
-    # 1. 检查轻量模式是否有存活进程。
-    $lw = Get-HarnessLightweightStorageConfiguration
-    $active = Get-LightweightActiveRecord -ActivePath $lw.ActivePath
+function Get-LightweightRootActivity([string]$DataRoot) {
+    if ([string]::IsNullOrWhiteSpace($DataRoot) -or [IO.File]::Exists($DataRoot)) { return '' }
+    $activePath = Join-Path $DataRoot 'lightweight-active.json'
+    $lockPath = Join-Path $DataRoot 'lightweight.lock'
+    $active = Get-LightweightActiveRecord -ActivePath $activePath -RequireReadable
     if ($null -ne $active -and $active.IsAlive) {
         return "轻量模式当前有运行中的任务或会话（RunId=$($active.Record.runId)，WorkerPid=$($active.Record.workerPid)，GamePid=$($active.Record.gamePid)）。请先停止后再切换模式。"
     }
-    if ([IO.File]::Exists($lw.LockPath)) {
+    Assert-HarnessStoragePath $lockPath
+    if ([IO.File]::Exists($lockPath)) {
         try {
-            $probe = [IO.File]::Open($lw.LockPath, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+            $probe = [IO.File]::Open($lockPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::None)
             $probe.Dispose()
         } catch [IO.IOException] {
-            return "轻量模式互斥锁正被占用：$($lw.LockPath)。请先停止正在运行的轻量任务后再切换模式。"
+            return "轻量模式互斥锁正被占用：$lockPath。请先停止正在运行的轻量任务。"
         }
+    }
+    return ''
+}
+
+function Test-HarnessActiveExecutionForModeSwitch {
+    # 核对当前配置、旧版仓库默认路径以及新默认路径，避免切换时丢失活跃租约。
+    $runtime = Get-HarnessRuntimeModeConfiguration
+    $records = Get-HarnessRecordsRoot -Binding
+    $roots = @(Join-Path (Split-Path $records -Parent) 'lightweight')
+    if ([IO.File]::Exists((Join-Path $records 'storage.json'))) {
+        $binding = Get-HarnessStorageConfiguration -RequireBinding
+        Assert-HarnessStorageOnline $binding
+        $roots += Get-HarnessLightweightLeaseRoot $binding
+        $roots += Get-HarnessLightweightDataRoot $binding ''
+    }
+    if ($runtime.LightweightDataRoot) { $roots += Get-HarnessLocalDirectoryPath $runtime.LightweightDataRoot }
+    foreach ($root in ($roots | Select-Object -Unique)) {
+        $activity = Get-LightweightRootActivity $root
+        if ($activity) { return $activity }
     }
 
     # 2. 若已配置标准存储且在线，检查标准模式是否有活跃常驻会话或正在运行中的槽位租约。
@@ -662,9 +801,7 @@ function Test-HarnessActiveExecutionForModeSwitch {
                     } catch { }
                 }
             }
-        } catch {
-            # 标准测试盘离线时不阻塞切换到轻量模式。
-        }
+        } catch { }
     }
     return ''
 }
@@ -679,15 +816,22 @@ function Set-HarnessRuntimeModeConfiguration {
         [switch]$ClearLightweightDataRoot
     )
 
-    $blocker = Test-HarnessActiveExecutionForModeSwitch
-    if ($blocker) {
-        throw "[RuntimeMode] $blocker"
+    $current = Get-HarnessRuntimeModeConfiguration
+
+    $finalLwRoot = $current.LightweightDataRoot
+    if ($ClearLightweightDataRoot) { $finalLwRoot = '' }
+    elseif (-not [string]::IsNullOrWhiteSpace($LightweightDataRoot)) { $finalLwRoot = Get-HarnessDataPath ($LightweightDataRoot.Replace('/', '\')) }
+    if ($Mode -eq 'Lightweight' -or $LightweightDataRoot) {
+        $binding = Get-HarnessStorageConfiguration -RequireBinding
+        Assert-HarnessStorageOnline $binding
+        $resolvedLwRoot = Get-HarnessLightweightDataRoot $binding $finalLwRoot
+        if ([IO.File]::Exists($resolvedLwRoot)) {
+            throw "[RuntimeMode] 轻量数据目录路径已被普通文件占用，请指定目录：$resolvedLwRoot"
+        }
     }
 
-    $current = Get-HarnessRuntimeModeConfiguration
-    $recordsRoot = Get-HarnessRecordsRoot
-    Assert-HarnessStoragePath $recordsRoot
-    [void][IO.Directory]::CreateDirectory($recordsRoot)
+    $blocker = Test-HarnessActiveExecutionForModeSwitch
+    if ($blocker) { throw "[RuntimeMode] $blocker" }
 
     $finalRimWorld = $current.RimWorldPath
     if ($ClearRimWorldPath) {
@@ -695,13 +839,6 @@ function Set-HarnessRuntimeModeConfiguration {
     } elseif (-not [string]::IsNullOrWhiteSpace($RimWorldPath)) {
         $info = Get-LightweightGameInfo -SteamGamePath $RimWorldPath
         $finalRimWorld = $info.SteamGamePath
-    }
-
-    $finalLwRoot = $current.LightweightDataRoot
-    if ($ClearLightweightDataRoot) {
-        $finalLwRoot = ''
-    } elseif (-not [string]::IsNullOrWhiteSpace($LightweightDataRoot)) {
-        $finalLwRoot = Get-HarnessLocalDirectoryPath $LightweightDataRoot
     }
 
     $finalMaxRetained = $current.MaxRetainedRuns
@@ -719,6 +856,9 @@ function Set-HarnessRuntimeModeConfiguration {
     }
 
     $path = Get-HarnessRuntimeModePath
+    $recordsRoot = Get-HarnessRecordsRoot
+    Assert-HarnessStoragePath $recordsRoot
+    [void][IO.Directory]::CreateDirectory($recordsRoot)
     $guard = [IO.File]::Open((Join-Path $recordsRoot 'runtime-mode.lock'), 'OpenOrCreate', 'Write', 'None')
     try {
         $temp = $path + '.' + [guid]::NewGuid().ToString('N') + '.tmp'

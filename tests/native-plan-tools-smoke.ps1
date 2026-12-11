@@ -70,6 +70,14 @@ try {
     $fileResult = Execute @{kind='validate';plan=$plan}
     $inlineResult = Execute @{kind='validate';xml=$valid}
     Check ($fileResult.exitCode -eq 0 -and $inlineResult.exitCode -eq 0 -and $inlineResult.result.recommendedLaunchMode -eq 'Headless') 'Automation 文件与内联 XML 在进程内校验并保留 Headless 建议'
+    $matrix = '<TestPlan version="1" observeFramePerformance="false"><TestCase id="Matrix"><Matrix><Row name="one" field="playable"/><Row name="two" field="visualReady"/></Matrix><Arrange><LoadScenario name="baseline" result="load"/></Arrange><Assert><AssertTrue value="$load.{{field}}"/></Assert></TestCase></TestPlan>'
+    $matrixResult = Execute @{kind='validate';xml=$matrix}
+    Check ($matrixResult.exitCode -eq 0 -and $matrixResult.result.testCaseCount -eq 2 -and
+        $matrixResult.result.recommendedLaunchMode -eq 'NoWindow' -and $matrixResult.result.graphicsRequirement.Contains('$load.visualReady')) '后续矩阵行展开出的视觉就绪引用需要渲染'
+    $missingMatrixId = Execute @{kind='validate';xml=$matrix.Replace(' id="Matrix"','')}
+    Check ($missingMatrixId.exitCode -eq 2 -and @($missingMatrixId.result.errors | Where-Object {
+        $_.message -eq 'TestCase id must be non-empty.' -and $_.line -eq 1
+    }).Count -eq 1) '矩阵行不能替代必填的基础用例 ID，错误保留行号'
     Check (-not [IO.Directory]::Exists((Join-Path $env:RATH_DATA_ROOT 'tasks/control-panel/validation'))) '内联计划零临时目录与文件'
     foreach ($xml in @('<TestPlan>','<!DOCTYPE TestPlan [<!ENTITY x SYSTEM "file:///C:/Windows/win.ini">]><TestPlan>&x;</TestPlan>','<TestPlan version="1"><TestCase id="Bad"><Act><Pause /><StepTicks ticks="bad" /></Act></TestCase></TestPlan>')) {
         $invalid = Execute @{kind='validate';xml=$xml}

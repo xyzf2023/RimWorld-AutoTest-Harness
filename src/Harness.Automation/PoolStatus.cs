@@ -46,12 +46,12 @@ internal sealed class PoolStatus(string repoRoot)
             return JsonSerializer.SerializeToElement(new
             {
                 Root = pool, StorageStatus = "Unavailable", Reason = ex.Message,
-                Capacity = offlineCap.SlotCount, TrialConcurrencyLimit = offlineCap.MaxConcurrency, Slots = Array.Empty<object>(), LocalRecovery = recovery
+                Capacity = offlineCap.SlotCount, TrialConcurrencyLimit = offlineCap.MaxConcurrency,
+                StaleSlotRecovery = offlineCap.StaleSlotRecovery, Slots = Array.Empty<object>(), LocalRecovery = recovery
             });
         }
 
         var capacity = ReadCapacity(pool);
-        HashSet<string> missing = MissingIssuedSlots(pool, capacity.SlotCount);
         var slots = new List<object>();
         for (int n = 1; n <= capacity.SlotCount; n++)
         {
@@ -61,7 +61,6 @@ internal sealed class PoolStatus(string repoRoot)
                 AssertPath(root);
                 if (!Directory.Exists(root) && !File.Exists(root))
                 {
-                    if (missing.Contains(root)) throw new InvalidOperationException("Previously leased slot directory missing: " + root);
                     slots.Add(new { SlotRoot = root, Status = "Uninitialized" });
                     continue;
                 }
@@ -82,10 +81,30 @@ internal sealed class PoolStatus(string repoRoot)
             }
             catch (Exception ex) { slots.Add(new { SlotRoot = root, Status = "MaintenanceRequired", Reason = ex.Message }); }
         }
+        long? freeDiskBytes = null;
+        Dictionary<string, long>? policy = null;
+        string? resourceWarning = null;
+        try
+        {
+            freeDiskBytes = new DriveInfo(Path.GetPathRoot(pool)!).AvailableFreeSpace;
+            policy = Policy(pool);
+        }
+        catch (Exception ex)
+        {
+            resourceWarning = ex.Message;
+        }
         return JsonSerializer.SerializeToElement(new
         {
-            Root = pool, StorageStatus = "Online", Capacity = capacity.SlotCount, TrialConcurrencyLimit = capacity.MaxConcurrency, Slots = slots, LocalRecovery = recovery,
-            Resources = new { FreeDiskBytes = new DriveInfo(Path.GetPathRoot(pool)!).AvailableFreeSpace }, Policy = Policy(pool)
+            Root = pool,
+            StorageStatus = resourceWarning is null ? "Online" : "Unavailable",
+            Reason = resourceWarning,
+            Capacity = capacity.SlotCount,
+            TrialConcurrencyLimit = capacity.MaxConcurrency,
+            StaleSlotRecovery = capacity.StaleSlotRecovery,
+            Slots = slots,
+            LocalRecovery = recovery,
+            Resources = freeDiskBytes.HasValue ? new { FreeDiskBytes = freeDiskBytes.Value } : null,
+            Policy = policy
         });
     }
 
@@ -113,10 +132,11 @@ internal sealed class PoolStatus(string repoRoot)
         return record;
     }
 
-    private (int SlotCount, int MaxConcurrency) ReadCapacity(string? pool)
+    private (int SlotCount, int MaxConcurrency, string StaleSlotRecovery) ReadCapacity(string? pool)
     {
         int slotCount = 1;
         int maxConcurrency = 1;
+        string staleSlotRecovery = "Manual";
         var candidates = new List<string>();
         if (!string.IsNullOrWhiteSpace(pool)) candidates.Add(Path.Combine(pool, "pool-capacity.json"));
         try { candidates.Add(Path.Combine(storage.RecordsRoot(), "pool-capacity.json")); } catch { }
@@ -132,43 +152,25 @@ internal sealed class PoolStatus(string repoRoot)
                     maxConcurrency = parsedConc;
                 else if (maxConcurrency > slotCount)
                     maxConcurrency = slotCount;
+                string rawRecovery = Text(cfg, "staleSlotRecovery");
+                if (rawRecovery.Equals("Manual", StringComparison.Ordinal) || rawRecovery.Equals("AutoRecover", StringComparison.Ordinal))
+                    staleSlotRecovery = rawRecovery;
                 break;
             }
             catch { }
         }
-        return (slotCount, maxConcurrency);
-    }
-
-    private static HashSet<string> MissingIssuedSlots(string pool, int slotCount)
-    {
-        var missing = Enumerable.Range(1, slotCount).Select(n => Path.Combine(pool, "slot-" + n))
-            .Where(path => !Directory.Exists(path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var issuedMissing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        string issued = Path.Combine(pool, "issued");
-        if (missing.Count == 0 || !Directory.Exists(issued)) return issuedMissing;
-        AssertPath(issued);
-        foreach (string path in Directory.EnumerateFiles(issued, "*.json"))
-        {
-            JsonElement receipt = Read(path);
-            string root = Text(receipt, "SlotRoot");
-            if (!Text(receipt, "Owner").Equals("RathGamePool/v1", StringComparison.OrdinalIgnoreCase) ||
-                !Truthy(receipt, "SlotRoot") || Text(receipt, "RunId") != Path.GetFileNameWithoutExtension(path))
-                throw new InvalidOperationException("[ResetFailure] Unknown issued lease: " + path);
-            if (missing.Remove(root)) issuedMissing.Add(root);
-            if (missing.Count == 0) break;
-        }
-        return issuedMissing;
+        return (slotCount, maxConcurrency, staleSlotRecovery);
     }
 
     private static Dictionary<string, long> Policy(string pool)
     {
         var values = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase)
-        { ["DiskReserve"] = 1024L * 1024 * 1024, ["DiskFloor"] = 3L * 1024 * 1024 * 1024, ["StableSeconds"] = 5 };
+        { ["DiskReserve"] = 1024L * 1024 * 1024, ["DiskFloor"] = 3L * 1024 * 1024 * 1024 };
         string path = Path.Combine(pool, "resource-policy.json");
         if (File.Exists(path))
             foreach (JsonProperty property in Read(path).EnumerateObject())
             {
-                if (new[] { "PhysicalReserve", "CommitReserve" }.Contains(property.Name, StringComparer.OrdinalIgnoreCase)) continue;
+                if (new[] { "PhysicalReserve", "CommitReserve", "StableSeconds" }.Contains(property.Name, StringComparer.OrdinalIgnoreCase)) continue;
                 if (!values.ContainsKey(property.Name) || !Regex.IsMatch(property.Value.ToString(), "^[1-9][0-9]*$"))
                     throw new InvalidOperationException("[Measurement] Invalid resource-policy.json value: " + property.Name);
                 values[property.Name] = long.Parse(property.Value.ToString(), CultureInfo.InvariantCulture);
